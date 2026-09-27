@@ -1,5 +1,4 @@
 import { AttributeModifier } from "./attributeProvider.js";
-import { registerAnonymous, registerCallback } from "./callbackRegister.js";
 import { returnCardById } from "./cardLooting.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
@@ -370,53 +369,52 @@ export class DeterminedResistanceActionCard extends SelectorActionCard {
     }
 }
 
-const areaGunAttackActionCallback = registerAnonymous((thisPiece: Piece, targetCenter: Piece) => {
-    const applyDamageToEnemyOnly = (damageObject: Damage) => {
-        if (damageObject.target.team === damageObject.source?.team) return false;
-        else {
-            damageObject.apply();
-            return true;
-        }
-    };
-
-    const spreadDamageScale = 0.4;
-    const spreadDamageType = DamageType.Ranged;
-
-    let centerPosition = targetCenter.position;
-    let nearbyPositions = [
-        centerPosition.add(new Vector2(0, 1)),
-        centerPosition.add(new Vector2(0, -1)),
-        centerPosition.add(new Vector2(1, 0)),
-        centerPosition.add(new Vector2(-1, 0)),
-    ];
-
-    let targets = nearbyPositions
-        .map((pos) => {
-            return pos.owner;
-        })
-        .filter((piece) => piece != null);
-
-    let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
-    // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
-    let explosionCenter = Piece.virtualPiece(centerPosition);
-    explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
-    let spreadDamageObjects = targets.map((target) => {
-        let object = thisPiece.SimulateAttack(target);
-        object.amount *= spreadDamageScale;
-        object.type = spreadDamageType;
-        object.source = explosionCenter;
-        return object;
-    });
-
-    // 先攻击外围，为击退腾出空间
-    spreadDamageObjects.forEach(applyDamageToEnemyOnly);
-    return applyDamageToEnemyOnly(centerDamageObject);
-}, "areaGunAttackActionCallback");
-
 @TypeRegistry.register()
 class AreaGunActionStrategy extends PieceActionStrategy {
-    attack(a: Piece, b: Piece): boolean {
-        return areaGunAttackActionCallback(a, b);
+    /** 范围伤害的伤害倍率。 */
+    private static readonly spreadDamageScale = 0.4;
+    /** 范围伤害使用的伤害类型。 */
+    private static readonly spreadDamageType = DamageType.Ranged;
+
+    private static applyDamageToEnemyOnly(damageObject: Damage): boolean {
+        if (damageObject.target.team === damageObject.source?.team) return false;
+        damageObject.apply();
+        return true;
+    }
+
+    attack(thisPiece: Piece, targetCenter: Piece): boolean {
+        const spreadDamageScale = AreaGunActionStrategy.spreadDamageScale;
+        const spreadDamageType = AreaGunActionStrategy.spreadDamageType;
+
+        let centerPosition = targetCenter.position;
+        let nearbyPositions = [
+            centerPosition.add(new Vector2(0, 1)),
+            centerPosition.add(new Vector2(0, -1)),
+            centerPosition.add(new Vector2(1, 0)),
+            centerPosition.add(new Vector2(-1, 0)),
+        ];
+
+        let targets = nearbyPositions
+            .map((pos) => {
+                return pos.owner;
+            })
+            .filter((piece) => piece != null);
+
+        let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
+        // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
+        let explosionCenter = Piece.virtualPiece(centerPosition);
+        explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
+        let spreadDamageObjects = targets.map((target) => {
+            let object = thisPiece.SimulateAttack(target);
+            object.amount *= spreadDamageScale;
+            object.type = spreadDamageType;
+            object.source = explosionCenter;
+            return object;
+        });
+
+        // 先攻击外围，为击退腾出空间
+        spreadDamageObjects.forEach(AreaGunActionStrategy.applyDamageToEnemyOnly);
+        return AreaGunActionStrategy.applyDamageToEnemyOnly(centerDamageObject);
     }
 }
 

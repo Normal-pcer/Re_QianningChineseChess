@@ -7,8 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AreaGunActionStrategy_1;
 import { AttributeModifier } from "./attributeProvider.js";
-import { registerAnonymous } from "./callbackRegister.js";
 import { returnCardById } from "./cardLooting.js";
 import { DamageType } from "./damageType.js";
 import { filterGrids, ray } from "./defaultMovingBehaviors.js";
@@ -355,50 +355,50 @@ DeterminedResistanceActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], DeterminedResistanceActionCard);
 export { DeterminedResistanceActionCard };
-const areaGunAttackActionCallback = registerAnonymous((thisPiece, targetCenter) => {
-    const applyDamageToEnemyOnly = (damageObject) => {
+let AreaGunActionStrategy = class AreaGunActionStrategy extends PieceActionStrategy {
+    static { AreaGunActionStrategy_1 = this; }
+    /** 范围伤害的伤害倍率。 */
+    static spreadDamageScale = 0.4;
+    /** 范围伤害使用的伤害类型。 */
+    static spreadDamageType = DamageType.Ranged;
+    static applyDamageToEnemyOnly(damageObject) {
         if (damageObject.target.team === damageObject.source?.team)
             return false;
-        else {
-            damageObject.apply();
-            return true;
-        }
-    };
-    const spreadDamageScale = 0.4;
-    const spreadDamageType = DamageType.Ranged;
-    let centerPosition = targetCenter.position;
-    let nearbyPositions = [
-        centerPosition.add(new Vector2(0, 1)),
-        centerPosition.add(new Vector2(0, -1)),
-        centerPosition.add(new Vector2(1, 0)),
-        centerPosition.add(new Vector2(-1, 0)),
-    ];
-    let targets = nearbyPositions
-        .map((pos) => {
-        return pos.owner;
-    })
-        .filter((piece) => piece != null);
-    let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
-    // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
-    let explosionCenter = Piece.virtualPiece(centerPosition);
-    explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
-    let spreadDamageObjects = targets.map((target) => {
-        let object = thisPiece.SimulateAttack(target);
-        object.amount *= spreadDamageScale;
-        object.type = spreadDamageType;
-        object.source = explosionCenter;
-        return object;
-    });
-    // 先攻击外围，为击退腾出空间
-    spreadDamageObjects.forEach(applyDamageToEnemyOnly);
-    return applyDamageToEnemyOnly(centerDamageObject);
-}, "areaGunAttackActionCallback");
-let AreaGunActionStrategy = class AreaGunActionStrategy extends PieceActionStrategy {
-    attack(a, b) {
-        return areaGunAttackActionCallback(a, b);
+        damageObject.apply();
+        return true;
+    }
+    attack(thisPiece, targetCenter) {
+        const spreadDamageScale = AreaGunActionStrategy_1.spreadDamageScale;
+        const spreadDamageType = AreaGunActionStrategy_1.spreadDamageType;
+        let centerPosition = targetCenter.position;
+        let nearbyPositions = [
+            centerPosition.add(new Vector2(0, 1)),
+            centerPosition.add(new Vector2(0, -1)),
+            centerPosition.add(new Vector2(1, 0)),
+            centerPosition.add(new Vector2(-1, 0)),
+        ];
+        let targets = nearbyPositions
+            .map((pos) => {
+            return pos.owner;
+        })
+            .filter((piece) => piece != null);
+        let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
+        // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
+        let explosionCenter = Piece.virtualPiece(centerPosition);
+        explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
+        let spreadDamageObjects = targets.map((target) => {
+            let object = thisPiece.SimulateAttack(target);
+            object.amount *= spreadDamageScale;
+            object.type = spreadDamageType;
+            object.source = explosionCenter;
+            return object;
+        });
+        // 先攻击外围，为击退腾出空间
+        spreadDamageObjects.forEach(AreaGunActionStrategy_1.applyDamageToEnemyOnly);
+        return AreaGunActionStrategy_1.applyDamageToEnemyOnly(centerDamageObject);
     }
 };
-AreaGunActionStrategy = __decorate([
+AreaGunActionStrategy = AreaGunActionStrategy_1 = __decorate([
     TypeRegistry.register()
 ], AreaGunActionStrategy);
 let AreaGunActionCardEndTrigger = class AreaGunActionCardEndTrigger extends DamageTrigger {

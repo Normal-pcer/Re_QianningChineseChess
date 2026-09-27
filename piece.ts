@@ -7,7 +7,6 @@ import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
 import { Team } from "./team.js";
 import { AttributeProvider, NumberAttributeProvider } from "./attributeProvider.js";
-import { registerAnonymous } from "./callbackRegister.js";
 import { StatusEffect } from "./effect.js";
 import { schedule } from "./schedule.js";
 import { fixedRandom } from "./random.js";
@@ -20,13 +19,6 @@ import { Serializable, TypeRegistry } from "./serialize.js";
  * 0.02表示伤害浮动会造成原始伤害的98%到102%。
  */
 const damageFloatLimit = 0.02;
-
-const defaultAttackActionCallback = registerAnonymous((piece: Piece, target: Piece) => {
-    if (target.team === piece.team) return false; // 不能攻击友军
-    const damageObject = piece.SimulateAttack(target);
-    damageObject.apply();
-    return true;
-});
 
 export var pieces: Piece[] = [];
 
