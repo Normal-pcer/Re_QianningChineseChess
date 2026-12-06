@@ -3,6 +3,7 @@ import { Piece, pieces } from "./piece.js";
 import { getCurrentTeam, nextRound } from "./round.js";
 import { showPiece, showDefaultPiece } from "./pieceFrame.js";
 import { runAllSchedules } from "./schedule.js";
+import { descriptionPanel } from "./descriptionPanel.js";
 
 /**
  * 返回一个对象本身。
@@ -229,6 +230,9 @@ export class SelectionManager {
             this._replaceWithFinally.reset();
             setCurrentSelection(this._replaceWithFinally);
         }
+
+        // 卡牌的完整描述可能依赖当前选择器；选择结束后检查是否应当收起。
+        descriptionPanel.refresh();
     }
 
     setTemp(temp = true) {

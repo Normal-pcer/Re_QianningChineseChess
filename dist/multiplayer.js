@@ -9,6 +9,7 @@ import { Piece, PieceType, pieces } from "./piece.js";
 import * as Selection from "./selection.js";
 import { initDefaultMovingBehaviors } from "./defaultMovingBehaviors.js";
 import { getPlayerFromTeam, Team } from "./team.js";
+import { clearSelectedCard } from "./player.js";
 import { getCurrentTeam } from "./round.js";
 import { AttributeModifier } from "./attributeProvider.js";
 import { initCardLooting, lootCard } from "./cardLooting.js";
@@ -157,6 +158,7 @@ window.onload = () => {
     };
     document.getElementById("action-bar").onclick = (event) => {
         Selection.cancelCurrentSelection();
+        clearSelectedCard(); // 取消选择时一并收起卡牌的完整描述
     };
     // 第零轮开始
     saveCurrent();

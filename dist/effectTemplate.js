@@ -21,6 +21,13 @@ export class StatusEffectTemplate {
     name;
     id;
     negative = false;
+    /**
+     * 单击效果时显示的完整描述。
+     * 默认返回 null，表示不展示额外文本框；需要长文本时覆盖此方法。
+     */
+    getFullDescription(level) {
+        return null;
+    }
     createTickAction(level) {
         return null;
     }
@@ -42,7 +49,7 @@ export class StatusEffectTemplate {
     apply(target, level, expire = Infinity, expireOffset = -1) {
         let realExpire = expireOffset !== null ? expireOffset + round + expire : expire;
         let modifiers = this.onApply(target, level, realExpire);
-        let effect = new StatusEffect(this.name, this.id, this.getDescription(level), modifiers, level, expire);
+        let effect = new StatusEffect(this.name, this.id, this.getDescription(level), modifiers, level, expire, -1, this.getFullDescription(level));
         let tickAction = this.createTickAction(level);
         if (tickAction !== null) {
             effect.setTickAction(tickAction);
@@ -135,7 +142,7 @@ export class PotionEffectTemplate extends StatusEffectTemplate {
         super("剧毒", "potion");
     }
     getDescription(level) {
-        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害。至多使生命值降低到 5%。`;
+        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害。`;
     }
     onApply(target, level, expire) {
         return [];

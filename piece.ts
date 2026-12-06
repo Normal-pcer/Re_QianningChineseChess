@@ -13,6 +13,7 @@ import { fixedRandom } from "./random.js";
 import { round } from "./round.js";
 import { PieceMovingStrategy, DefaultPieceMovingStrategy, PieceAttackingStrategy, DefaultPieceAttackingStrategy, PieceActionStrategy, DefaultPieceActionStrategy } from "./pieceStrategy.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
+import { descriptionPanel } from "./descriptionPanel.js";
 
 /**
  * 伤害浮动范围。伤害浮动在暴击之后结算，会影响Damage对象的amount属性。
@@ -284,6 +285,8 @@ class Piece {
         
         // 检查是否有有效的状态效果
         this.statusEffects = this.statusEffects.filter((effect) => effect.available);
+        // 效果过期或被移除时，自动收起对应的完整描述。
+        descriptionPanel.refresh();
         const hasEffect = this.statusEffects.some((effect) => effect.available);
         const allNegative = hasEffect && this.statusEffects.every((effect) => effect.isNegative());
         if (allNegative) {
