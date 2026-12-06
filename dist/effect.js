@@ -1,6 +1,7 @@
 import { getAttributeModifierById } from "./attributeProvider.js";
 import { round } from "./round.js";
 import { Serializable } from "./serialize.js";
+import { descriptionPanel } from "./descriptionPanel.js";
 const ROMAN_NUMBER_LIMIT = 25; // 小于等于此数值的等级将使用罗马数字表示
 const toRomanNumber = (number) => {
     const HARD_LIMIT = 3999;
@@ -24,10 +25,17 @@ export class TickActionStrategy extends Serializable {
 export class StatusEffect {
     name = "";
     id = "";
+    /** 平时展示的简化文字。 */
     description = "";
+    /**
+     * 单击效果时展示的完整描述。
+     * 为 null 时不展示额外文本框——大多数状态效果都属于这种情况。
+     */
+    fullDescription = null;
     /**
      * 状态效果的等级。
      * 如果为空，表示不应用等级机制。
+     * 部分效果会在持续期间改变等级，此时描述应通过 setLevelDescriptionFactory 提供。
      */
     level = null;
     /**
@@ -57,6 +65,11 @@ export class StatusEffect {
      */
     tickAction = null;
     /**
+     * 按等级生成描述文字的函数。
+     * 为 null 时，描述在构造后不再改变。
+     */
+    levelDescriptionFactory = null;
+    /**
      * 构造一个状态效果（StatusEffect）。
      *
      * @param name - 状态效果的名称。
@@ -66,11 +79,13 @@ export class StatusEffect {
      * @param level - 状态效果的等级。如果为 null，将不会应用等级机制。
      * @param expire - 状态效果的到期时间。如果为 null，将会自动推断到期时间。即使用相关属性修改器的最小到期时间。
      * @param expireOffset - 到期时间偏移量。如果为数字，将会在当前时间之后经过 expire - offset 回合后过期；如果为 null，expire 参数直接作为过期回合号，与当前时间无关。
+     * @param fullDescription - 单击效果时展示的完整描述。为 null 时不展示额外文本框。
      */
-    constructor(name, id, description = "", relatedModifiers = [], level = null, expire = null, expireOffset = -1) {
+    constructor(name, id, description = "", relatedModifiers = [], level = null, expire = null, expireOffset = -1, fullDescription = null) {
         this.name = name;
         this.id = id;
         this.description = description;
+        this.fullDescription = fullDescription;
         this.relatedModifierIds = relatedModifiers.map((modifier) => modifier.id);
         if (expire === null) {
             // 自动推断过期时间
@@ -151,6 +166,8 @@ export class StatusEffect {
         this.relatedModifiers.forEach((modifier) => {
             modifier.disable();
         });
+        // 效果被一次性消耗或被覆盖时，立即收起它的完整描述。
+        descriptionPanel.refresh();
         return this;
     }
     /**
@@ -173,6 +190,32 @@ export class StatusEffect {
     setHideLevel() {
         this.showLevel = false;
         return this;
+    }
+    /**
+     * 设置按等级生成描述文字的函数，并立即按当前等级刷新一次描述。
+     * 用于等级会在持续期间变化的效果（例如「决意流搏」）。
+     */
+    setLevelDescriptionFactory(factory) {
+        this.levelDescriptionFactory = factory;
+        this.refreshDescription();
+        return this;
+    }
+    /**
+     * 改变状态效果的等级，并按需刷新描述文字。
+     * 不会改变持续时间，也不影响已关联的属性修改器数值。
+     */
+    setLevel(level) {
+        this.level = level;
+        this.refreshDescription();
+        return this;
+    }
+    /** 按当前等级重新生成描述文字。 */
+    refreshDescription() {
+        if (this.levelDescriptionFactory === null || this.level === null)
+            return;
+        const texts = this.levelDescriptionFactory(this.level);
+        this.description = texts.description;
+        this.fullDescription = texts.fullDescription;
     }
     runContinuedAction(target) {
         if (!this.available) {

@@ -3,11 +3,11 @@ import { Piece, PieceType, pieces } from "./piece.js";
 import * as Selection from "./selection.js";
 import { initDefaultMovingBehaviors } from "./defaultMovingBehaviors.js";
 import { getPlayerFromTeam, Team } from "./team.js";
+import { clearSelectedCard } from "./player.js";
 import { getCurrentTeam } from "./round.js";
 import { AttributeModifier } from "./attributeProvider.js";
 import { initCardLooting, lootCard } from "./cardLooting.js";
 import { loadSave, recall, saveCurrent, storeSave } from "./save.js";
-import { registerCallback } from "./callbackRegister.js";
 import { showDefaultPiece } from "./pieceFrame.js";
 import { StatusEffect } from "./effect.js";
 import { DamageTrigger, TriggerManager } from "./trigger.js";
@@ -174,6 +174,7 @@ window.onload = () => {
     };
     (document.getElementById("action-bar") as HTMLElement).onclick = (event) => {
         Selection.cancelCurrentSelection();
+        clearSelectedCard(); // 取消选择时一并收起卡牌的完整描述
     };
     // 第零轮开始
     saveCurrent();

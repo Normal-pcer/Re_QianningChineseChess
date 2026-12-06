@@ -1,4 +1,3 @@
-import { registerAnonymous } from "./callbackRegister.js";
 import { round } from "./round.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 

@@ -7,8 +7,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AreaGunActionStrategy_1;
 import { AttributeModifier } from "./attributeProvider.js";
-import { registerAnonymous } from "./callbackRegister.js";
 import { returnCardById } from "./cardLooting.js";
 import { DamageType } from "./damageType.js";
 import { filterGrids, ray } from "./defaultMovingBehaviors.js";
@@ -27,13 +27,20 @@ import { Vector2 } from "./vector.js";
 export class ActionCard extends Serializable {
     name;
     id;
+    /** 卡面上显示的简化文字。 */
     description;
+    /**
+     * 选中卡牌、尚未选取目标时显示的完整效果描述。
+     * 为 null 时不展示额外文本框——大多数卡牌都属于这种情况。
+     */
+    fullDescription;
     enabled = true;
-    constructor(name, id, description) {
+    constructor(name, id, description, fullDescription = null) {
         super();
         this.name = name;
         this.id = id;
         this.description = description;
+        this.fullDescription = fullDescription;
     }
     apply() {
         this.onApply();
@@ -58,8 +65,8 @@ export { TestActionCard };
  */
 export class SelectorActionCard extends ActionCard {
     pieceType;
-    constructor(name, id, description, pieceType = PieceType.None) {
-        super(name, id, description);
+    constructor(name, id, description, pieceType = PieceType.None, fullDescription = null) {
+        super(name, id, description, fullDescription);
         this.pieceType = pieceType;
     }
     onApply() {
@@ -138,9 +145,7 @@ let HighGunActionCard = class HighGunActionCard extends SelectorActionCard {
     final(piece) {
         let modifier = new AttributeModifier(new HighGunAttackingStrategy());
         piece.attackingTargetsCallback.area(0).modify(modifier);
-        let effect = new StatusEffect("高射炮", "highGun", "下一次攻击允许间隔至多两个棋子", [
-            modifier,
-        ]);
+        let effect = new StatusEffect("高射炮", "highGun", "下一次攻击允许间隔至多两个棋子", [modifier]);
         piece.pushEffects(effect);
         let pieceElement = piece.htmlElement;
         TriggerManager.addTrigger(new HighGunActionCardEndTrigger(pieceElement, effect));
@@ -337,17 +342,74 @@ WithBellAndTripodActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], WithBellAndTripodActionCard);
 export { WithBellAndTripodActionCard };
+/** 「决意流搏」的效果标识。 */
+const DETERMINED_RESISTANCE_ID = "determinedResistance";
+/** 每层「决意流搏」提供的暴击率加成。 */
+const DETERMINED_RESISTANCE_STEP = 0.33;
+/**
+ * 「决意流搏」的层数增长与清除。
+ * 每次造成非暴击伤害提升一级，造成暴击伤害时清除该棋子身上所有「决意流搏」增益。
+ */
+let DeterminedResistanceTrigger = class DeterminedResistanceTrigger extends DamageTrigger {
+    piece;
+    effect;
+    modifier;
+    constructor(piece, effect, modifier) {
+        super();
+        this.piece = piece;
+        this.effect = effect;
+        this.modifier = modifier;
+    }
+    action(damage) {
+        if (this.piece === null || !this.effect.available)
+            return;
+        // 范围伤害使用虚拟棋子作为 source，这里统一取实际攻击者。
+        const origin = damage.origin ?? damage.source;
+        if (origin !== this.piece)
+            return;
+        if (damage.isCritical) {
+            // 暴击：清除该棋子上所有「决意流搏」提供的增益。
+            this.piece.statusEffects
+                .filter((effect) => effect.id === DETERMINED_RESISTANCE_ID)
+                .forEach((effect) => effect.disable());
+        }
+        else {
+            // 非暴击：等级 +1，暴击率再加一层。持续时间不变。
+            this.effect.setLevel((this.effect.level ?? 1) + 1);
+            this.modifier.amount += DETERMINED_RESISTANCE_STEP;
+        }
+        this.piece.draw();
+    }
+};
+DeterminedResistanceTrigger = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [Object, StatusEffect,
+        AttributeModifier])
+], DeterminedResistanceTrigger);
+export { DeterminedResistanceTrigger };
 let DeterminedResistanceActionCard = class DeterminedResistanceActionCard extends SelectorActionCard {
     constructor() {
-        super("决意流搏", "determinedResistance", "持续 3 回合 - 选中棋子暴击率提升 12%。");
+        super("决意流搏", DETERMINED_RESISTANCE_ID, "持续5回合 - 选中棋子暴击率提升 20%，并提供额外的暴击率加成。", PieceType.None, "持续 5 回合 - 选中棋子暴击率立即提升20%。持续时间内，每造成一次非暴击伤害，" +
+            "额外提升33%暴击率；当造成暴击伤害，则清除所有「决意流搏」为这个棋子提供的增益。");
     }
     final(piece) {
-        let modifier = new AttributeModifier(0.12, 3 * 2);
-        let effect = new StatusEffect("决意流搏", "determinedResistance", "暴击率提升 12%。", [
-            modifier,
-        ]);
+        let modifier = new AttributeModifier(0.2, 5 * 2);
+        // 重复施加：只刷新持续时间，等级与加成保持不变。
+        const existing = piece.statusEffects.find((effect) => effect.id === DETERMINED_RESISTANCE_ID && effect.available);
+        if (existing) {
+            existing.expire = Math.max(existing.expire, modifier.expire);
+            modifier.disable();
+            piece.draw();
+            return;
+        }
+        let effect = new StatusEffect("决意流搏", DETERMINED_RESISTANCE_ID, "暴击率提升 20%", [modifier], 1).setLevelDescriptionFactory((level) => ({
+            description: `暴击率提升 ${20 + 33 * (level - 1)}%`,
+            fullDescription: `暴击率提升 ${20 + 33 * (level - 1)}%；持续时间内，每造成一次非暴击伤害，` +
+                "本状态效果的等级提升一级；当造成暴击伤害，则清除本棋子的「决意流搏」效果。",
+        }));
         piece.criticalRate.area(0).modify(modifier);
         piece.pushEffects(effect);
+        TriggerManager.addTrigger(new DeterminedResistanceTrigger(piece, effect, modifier));
     }
 };
 DeterminedResistanceActionCard = __decorate([
@@ -355,50 +417,52 @@ DeterminedResistanceActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], DeterminedResistanceActionCard);
 export { DeterminedResistanceActionCard };
-const areaGunAttackActionCallback = registerAnonymous((thisPiece, targetCenter) => {
-    const applyDamageToEnemyOnly = (damageObject) => {
+let AreaGunActionStrategy = class AreaGunActionStrategy extends PieceActionStrategy {
+    static { AreaGunActionStrategy_1 = this; }
+    /** 范围伤害的伤害倍率。 */
+    static spreadDamageScale = 0.4;
+    /** 范围伤害使用的伤害类型。 */
+    static spreadDamageType = DamageType.Ranged;
+    static applyDamageToEnemyOnly(damageObject) {
         if (damageObject.target.team === damageObject.source?.team)
             return false;
-        else {
-            damageObject.apply();
-            return true;
-        }
-    };
-    const spreadDamageScale = 0.4;
-    const spreadDamageType = DamageType.Ranged;
-    let centerPosition = targetCenter.position;
-    let nearbyPositions = [
-        centerPosition.add(new Vector2(0, 1)),
-        centerPosition.add(new Vector2(0, -1)),
-        centerPosition.add(new Vector2(1, 0)),
-        centerPosition.add(new Vector2(-1, 0)),
-    ];
-    let targets = nearbyPositions
-        .map((pos) => {
-        return pos.owner;
-    })
-        .filter((piece) => piece != null);
-    let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
-    // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
-    let explosionCenter = Piece.virtualPiece(centerPosition);
-    explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
-    let spreadDamageObjects = targets.map((target) => {
-        let object = thisPiece.SimulateAttack(target);
-        object.amount *= spreadDamageScale;
-        object.type = spreadDamageType;
-        object.source = explosionCenter;
-        return object;
-    });
-    // 先攻击外围，为击退腾出空间
-    spreadDamageObjects.forEach(applyDamageToEnemyOnly);
-    return applyDamageToEnemyOnly(centerDamageObject);
-}, "areaGunAttackActionCallback");
-let AreaGunActionStrategy = class AreaGunActionStrategy extends PieceActionStrategy {
-    attack(a, b) {
-        return areaGunAttackActionCallback(a, b);
+        damageObject.apply();
+        return true;
+    }
+    attack(thisPiece, targetCenter) {
+        const spreadDamageScale = AreaGunActionStrategy_1.spreadDamageScale;
+        const spreadDamageType = AreaGunActionStrategy_1.spreadDamageType;
+        let centerPosition = targetCenter.position;
+        let nearbyPositions = [
+            centerPosition.add(new Vector2(0, 1)),
+            centerPosition.add(new Vector2(0, -1)),
+            centerPosition.add(new Vector2(1, 0)),
+            centerPosition.add(new Vector2(-1, 0)),
+        ];
+        let targets = nearbyPositions
+            .map((pos) => {
+            return pos.owner;
+        })
+            .filter((piece) => piece != null);
+        let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
+        centerDamageObject.origin = thisPiece;
+        // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
+        let explosionCenter = Piece.virtualPiece(centerPosition);
+        explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
+        let spreadDamageObjects = targets.map((target) => {
+            let object = thisPiece.SimulateAttack(target);
+            object.amount *= spreadDamageScale;
+            object.type = spreadDamageType;
+            object.source = explosionCenter;
+            object.origin = thisPiece; // 范围伤害仍归属于实际攻击者
+            return object;
+        });
+        // 先攻击外围，为击退腾出空间
+        spreadDamageObjects.forEach(AreaGunActionStrategy_1.applyDamageToEnemyOnly);
+        return AreaGunActionStrategy_1.applyDamageToEnemyOnly(centerDamageObject);
     }
 };
-AreaGunActionStrategy = __decorate([
+AreaGunActionStrategy = AreaGunActionStrategy_1 = __decorate([
     TypeRegistry.register()
 ], AreaGunActionStrategy);
 let AreaGunActionCardEndTrigger = class AreaGunActionCardEndTrigger extends DamageTrigger {

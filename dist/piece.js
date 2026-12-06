@@ -12,24 +12,17 @@ import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
 import { Team } from "./team.js";
 import { AttributeProvider, NumberAttributeProvider } from "./attributeProvider.js";
-import { registerAnonymous } from "./callbackRegister.js";
 import { schedule } from "./schedule.js";
 import { fixedRandom } from "./random.js";
 import { round } from "./round.js";
 import { DefaultPieceMovingStrategy, DefaultPieceAttackingStrategy, DefaultPieceActionStrategy } from "./pieceStrategy.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
+import { descriptionPanel } from "./descriptionPanel.js";
 /**
  * 伤害浮动范围。伤害浮动在暴击之后结算，会影响Damage对象的amount属性。
  * 0.02表示伤害浮动会造成原始伤害的98%到102%。
  */
 const damageFloatLimit = 0.02;
-const defaultAttackActionCallback = registerAnonymous((piece, target) => {
-    if (target.team === piece.team)
-        return false; // 不能攻击友军
-    const damageObject = piece.SimulateAttack(target);
-    damageObject.apply();
-    return true;
-});
 export var pieces = [];
 export function modifyPieces(newList) {
     pieces = newList;
@@ -271,6 +264,8 @@ class Piece {
         this.drawHealthBar(this.health, 0);
         // 检查是否有有效的状态效果
         this.statusEffects = this.statusEffects.filter((effect) => effect.available);
+        // 效果过期或被移除时，自动收起对应的完整描述。
+        descriptionPanel.refresh();
         const hasEffect = this.statusEffects.some((effect) => effect.available);
         const allNegative = hasEffect && this.statusEffects.every((effect) => effect.isNegative());
         if (allNegative) {

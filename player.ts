@@ -1,5 +1,27 @@
 import { ActionCard } from "./actionCard.js";
-import { getCurrentTeam } from "./round.js";
+import { descriptionPanel } from "./descriptionPanel.js";
+import { getCurrentSelection, mainSelection } from "./selection.js";
+
+/** 当前被选中（抬起）的卡牌元素。全局同时只允许选中一张。 */
+let selectedCardElement: HTMLLIElement | null = null;
+
+/** 只有显式提供完整描述的卡牌才展示额外文本框。 */
+function getFullDescription(card: ActionCard): string | null {
+    if (card.fullDescription === null || card.fullDescription.length === 0) return null;
+    return card.fullDescription;
+}
+
+/**
+ * 取消当前选中的卡牌，并关闭对应的完整描述文本框。
+ */
+export function clearSelectedCard() {
+    if (selectedCardElement !== null && selectedCardElement.isConnected) {
+        selectedCardElement.style.transform = "translateY(0)";
+        selectedCardElement.setAttribute("selected", "false");
+    }
+    selectedCardElement = null;
+    descriptionPanel.closeTag("action-card");
+}
 
 export class Player {
     actionCards: ActionCard[] = [];
@@ -17,56 +39,79 @@ export class Player {
     showActionCards(usable: boolean = true) {
         let targetUlElement = document.getElementById(this.team + "-action-cards-list");
         if (!targetUlElement) return;
+
+        // 重新渲染会移除旧卡牌元素，旧的完整描述随之失效。
+        descriptionPanel.refresh();
+        descriptionPanel.closeTag("action-card");
+        selectedCardElement = null;
         targetUlElement.innerHTML = "";
 
         /*
         一个行为卡的 HTML 大致如下
         <div class="action-card-frame">
             <div class="action-card-title">名称</div>
-            <div class="action-card-description">描述</div>
+            <div class="action-card-description">简略描述</div>
             <div class="action-card-footer">持续 ? 回合</div>
         </div>
         */
 
         for (let i = 0; i < this.actionCards.length; i++) {
+            let card = this.actionCards[i];
             let targetLiElement = document.createElement("li");
             targetLiElement.innerHTML = `<div class="action-card-frame">
-<div class="action-card-title">${this.actionCards[i].name}</div>
-<div class="action-card-description">${this.actionCards[i].description}</div>
+<div class="action-card-title">${card.name}</div>
+<div class="action-card-description">${card.description}</div>
 </div>`;
             targetUlElement.appendChild(targetLiElement);
 
-            // const singleOffsetX = 15; // 单个卡牌的横向偏移量，单位：1%
-
-            // // 添加一定的偏移
-            // let offsetX = i * singleOffsetX; // 横向偏移量的绝对值
-            // targetLiElement.style.left = offsetX + "%";
-
             // 点击后向上位移或移回原位；特别地，对于可用卡牌，选中后再次点击则会使用。
-            // 当选中了一个卡牌，则会复原当前所有的已选中卡牌
+            // 当选中了一个卡牌，则会复原当前所有的已选中卡牌。
+            // 选中卡牌后、选取目标前，在额外文本框展示完整描述。
             targetLiElement.addEventListener("click", () => {
-                const reset = (element: HTMLLIElement) => {
-                    element.style.transform = `translateY(0)`;
-                    element.setAttribute("selected", "false");
-                }
-                // 使用元素的 selected 属性标记是否不在原位
-                let selected = targetLiElement.getAttribute("selected") === "true"; // 为 false 或不存在，说明处于原位
-                if (selected) {
+                if (selectedCardElement === targetLiElement) {
                     if (usable) {
-                        this.actionCards[i].apply();
+                        card.apply();
+                        // 若这张卡还需要选择目标，完整描述保留到目标选择结束。
+                        const targetSelection = getCurrentSelection();
+                        const fullDescription = getFullDescription(card);
                         this.actionCards.splice(i, 1);
+                        clearSelectedCard();
                         this.showActionCards();
-                    }
-                    reset(targetLiElement);
-                } else {
-                    // 复原无关卡牌
-                    document.querySelectorAll(".action-cards-list li").forEach((element) => {
-                        if (element.getAttribute("selected") === "true") {
-                            reset(element as HTMLLIElement);
+                        if (
+                            fullDescription !== null &&
+                            targetSelection !== null &&
+                            targetSelection !== mainSelection
+                        ) {
+                            descriptionPanel.open(card.name, fullDescription, {
+                                tag: "action-card",
+                                source: card,
+                                // 卡牌本身已被移除，贴在卡牌列表上继续显示。
+                                anchor: targetUlElement,
+                                isValid: () => getCurrentSelection() === targetSelection,
+                            });
                         }
-                    })
-                    targetLiElement.style.transform = `translateY(-20%)`; // 选中
-                    targetLiElement.setAttribute("selected", "true");
+                    } else {
+                        clearSelectedCard();
+                    }
+                    return;
+                }
+
+                clearSelectedCard();
+                targetLiElement.style.transform = `translateY(-20%)`; // 选中
+                targetLiElement.setAttribute("selected", "true");
+                selectedCardElement = targetLiElement;
+
+                const fullDescription = getFullDescription(card);
+                if (fullDescription !== null) {
+                    descriptionPanel.open(card.name, fullDescription, {
+                        tag: "action-card",
+                        source: card,
+                        // 文本框显示在这张卡牌旁边。
+                        anchor: targetLiElement,
+                        isValid: () =>
+                            targetLiElement.isConnected &&
+                            targetLiElement.getAttribute("selected") === "true",
+                    });
                 }
             });
         }

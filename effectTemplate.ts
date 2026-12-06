@@ -16,7 +16,15 @@ export abstract class StatusEffectTemplate {
     protected negative: boolean = false;
 
     abstract onApply(target: Piece, level: number, expire: number): AttributeModifier<any>[];
+    /** 平时显示的简化文字。 */
     abstract getDescription(level: number): string;
+    /**
+     * 单击效果时显示的完整描述。
+     * 默认返回 null，表示不展示额外文本框；需要长文本时覆盖此方法。
+     */
+    getFullDescription(level: number): string | null {
+        return null;
+    }
     createTickAction(level: number): TickActionStrategy | null {
         return null;
     }
@@ -52,7 +60,9 @@ export abstract class StatusEffectTemplate {
             this.getDescription(level),
             modifiers,
             level,
-            expire
+            expire,
+            -1,
+            this.getFullDescription(level)
         );
 
         let tickAction = this.createTickAction(level);
@@ -156,7 +166,7 @@ export class PotionEffectTemplate extends StatusEffectTemplate {
     }
 
     getDescription(level: number): string {
-        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害。至多使生命值降低到 5%。`;
+        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害。`;
     }
 
     onApply(target: Piece, level: number, expire: number): AttributeModifier<any>[] {

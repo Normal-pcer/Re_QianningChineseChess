@@ -34,6 +34,12 @@ export class Damage {
     type = DamageType.None;
     amount = 0;
     source = null;
+    /**
+     * 真正发动这次攻击的棋子。
+     * 范围伤害等场合会使用虚拟棋子作为 source（避免误移动攻击者），
+     * 此时通过 origin 保留实际攻击者，供「造成伤害」类的效果统计使用。
+     */
+    origin = null;
     target;
     isCritical = false;
     quasiMoveTarget;
