@@ -13,7 +13,7 @@
  *   - 在机制第一次触发时调用 unlockTutorial("id")，返回 true 表示这是首次。
  */
 import { acquireInteractionLock } from "./interactionLock.js";
-import { CLOVER_SVG } from "./icons.js";
+import { MORE_VERTICAL_SVG } from "./icons.js";
 export const TUTORIAL_LIFE_MARK = "lifeMark";
 const TUTORIALS = [
     {
@@ -134,9 +134,9 @@ export function initTutorialUI() {
         return;
     const dock = document.createElement("div");
     dock.id = "tutorial-dock";
-    // 图标用内联 SVG，不用 emoji：emoji 缺字时会退化成「⋮」，看起来像按钮坏了。
+    // 图标用内联 SVG，不用 emoji：emoji 缺字时会退化成别的字符。
     const dockButton = createButton("tutorial-toggle", "");
-    dockButton.innerHTML = `${CLOVER_SVG}<span class="tutorial-toggle-text">教程</span>`;
+    dockButton.innerHTML = `${MORE_VERTICAL_SVG}<span class="tutorial-toggle-text">教程</span>`;
     dockButton.setAttribute("aria-label", "查看教程");
     dock.appendChild(dockButton);
     const modal = document.createElement("div");
