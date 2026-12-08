@@ -18,6 +18,7 @@ import { showDefaultPiece, showPiece } from "./pieceFrame.js";
 import { SelectorActionCard } from "./actionCard.js";
 import { lootCard } from "./cardLooting.js";
 import { recall } from "./save.js";
+import { isInteractionLocked, waitUntilInteractable } from "./interactionLock.js";
 /** 玩家执红先手，AI 执黑。 */
 const HUMAN_TEAM = Team.Red;
 const AI_TEAM = Team.Black;
@@ -137,6 +138,7 @@ async function performAction(action) {
         // 否则 AI 会卡在自己的回合里，玩家一直等不到出手机会。
         if (getCurrentTeam() === AI_TEAM)
             nextRound();
+        await waitUntilInteractable();
         return true;
     }
     const piece = action.piece;
@@ -170,6 +172,11 @@ async function runAITurn() {
         return;
     if (getCurrentTeam() !== AI_TEAM)
         return;
+    // 「生之印」演出或教程弹窗期间先别动手，过一会儿再来。
+    if (isInteractionLocked()) {
+        scheduleAI(260);
+        return;
+    }
     aiRunning = true;
     const difficulty = readDifficulty();
     try {
@@ -214,8 +221,11 @@ async function runAITurn() {
                 nextRound();
             return;
         }
-        if (success && action.kind !== "draw" && !gameEnded)
+        if (success && action.kind !== "draw" && !gameEnded) {
             nextRound();
+            // 回合推进可能正好触发「生之印」演出，等它演完再收尾。
+            await waitUntilInteractable();
+        }
     }
     finally {
         aiRunning = false;
@@ -235,6 +245,8 @@ async function runAITurn() {
  */
 function doRecall() {
     if (gameEnded || aiRunning || suspendAI)
+        return;
+    if (isInteractionLocked())
         return;
     if (getCurrentTeam() !== HUMAN_TEAM)
         return;
@@ -262,6 +274,8 @@ function doRecall() {
 }
 function onBoardClick(position) {
     if (gameEnded)
+        return;
+    if (isInteractionLocked())
         return;
     if (getCurrentTeam() !== HUMAN_TEAM || aiRunning) {
         setStatus("还没轮到你行动");
@@ -312,7 +326,7 @@ window.onload = () => {
     const lootButton = document.getElementById("loot-card-button");
     if (lootButton !== null) {
         lootButton.onclick = () => {
-            if (gameEnded)
+            if (gameEnded || isInteractionLocked())
                 return;
             if (getCurrentTeam() !== HUMAN_TEAM || aiRunning) {
                 setStatus("还没轮到你行动");

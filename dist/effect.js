@@ -1,6 +1,15 @@
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 import { getAttributeModifierById } from "./attributeProvider.js";
 import { round } from "./round.js";
-import { Serializable } from "./serialize.js";
+import { Serializable, TypeRegistry } from "./serialize.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 const ROMAN_NUMBER_LIMIT = 25; // 小于等于此数值的等级将使用罗马数字表示
 const toRomanNumber = (number) => {
@@ -22,7 +31,7 @@ const toRomanNumber = (number) => {
  */
 export class TickActionStrategy extends Serializable {
 }
-export class StatusEffect {
+let StatusEffect = class StatusEffect extends Serializable {
     name = "";
     id = "";
     /** 平时展示的简化文字。 */
@@ -82,6 +91,7 @@ export class StatusEffect {
      * @param fullDescription - 单击效果时展示的完整描述。为 null 时不展示额外文本框。
      */
     constructor(name, id, description = "", relatedModifiers = [], level = null, expire = null, expireOffset = -1, fullDescription = null) {
+        super();
         this.name = name;
         this.id = id;
         this.description = description;
@@ -225,5 +235,19 @@ export class StatusEffect {
             this.tickAction.action(target);
         }
     }
-}
+    /**
+     * 反序列化之后的补齐。
+     * Infinity（永不过期）无法用 JSON 表示，读出来会变成 null，这里恢复回去，
+     * 否则「生之印」这类持久效果会在读档后立刻判定为过期。
+     */
+    afterRevive() {
+        if (this.expire_ === null || this.expire_ === undefined)
+            this.expire_ = Infinity;
+    }
+};
+StatusEffect = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [String, String, String, Array, Object, Object, Object, Object])
+], StatusEffect);
+export { StatusEffect };
 //# sourceMappingURL=effect.js.map

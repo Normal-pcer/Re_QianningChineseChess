@@ -6,6 +6,7 @@
     "build": "tsc && python pre.py",
     "test:ai": "node tools/ai-selftest.mjs 4",
     "test:lifemark": "node tools/lifemark-selftest.mjs",
+    "test:tutorials": "node tools/tutorial-selftest.mjs",
     "test:pages": "node tools/page-smoke.mjs ai && node tools/page-smoke.mjs multiplayer"
   }
 }

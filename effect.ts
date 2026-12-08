@@ -1,7 +1,7 @@
 import { AttributeModifier, getAttributeModifierById, modifiers } from "./attributeProvider.js";
 import { Piece } from "./piece.js";
 import { round } from "./round.js";
-import { Serializable } from "./serialize.js";
+import { Serializable, TypeRegistry } from "./serialize.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 
 const ROMAN_NUMBER_LIMIT = 25; // 小于等于此数值的等级将使用罗马数字表示
@@ -33,7 +33,8 @@ export abstract class TickActionStrategy extends Serializable {
     abstract action(piece: Piece): void;
 }
 
-export class StatusEffect {
+@TypeRegistry.register()
+export class StatusEffect extends Serializable {
     readonly name: string = "";
     readonly id: string = "";
     /** 平时展示的简化文字。 */
@@ -106,6 +107,7 @@ export class StatusEffect {
         expireOffset: number | null = -1,
         fullDescription: string | null = null
     ) {
+        super();
         this.name = name;
         this.id = id;
         this.description = description;
@@ -262,5 +264,14 @@ export class StatusEffect {
         if (this.tickAction !== null) {
             this.tickAction.action(target);
         }
+    }
+
+    /**
+     * 反序列化之后的补齐。
+     * Infinity（永不过期）无法用 JSON 表示，读出来会变成 null，这里恢复回去，
+     * 否则「生之印」这类持久效果会在读档后立刻判定为过期。
+     */
+    afterRevive() {
+        if (this.expire_ === null || this.expire_ === undefined) this.expire_ = Infinity;
     }
 }

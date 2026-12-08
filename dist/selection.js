@@ -4,6 +4,7 @@ import { getCurrentTeam, nextRound } from "./round.js";
 import { showPiece, showDefaultPiece } from "./pieceFrame.js";
 import { runAllSchedules } from "./schedule.js";
 import { descriptionPanel } from "./descriptionPanel.js";
+import { isInteractionLocked } from "./interactionLock.js";
 /**
  * 返回一个对象本身。
  * //并没有什么用途，只是多套一层会显得很高级
@@ -326,12 +327,17 @@ export function setGameboardClickListener(listener) {
     GameboardClickListener = listener;
 }
 export function onPieceClick(piece) {
+    // 演出（生之印的赋予 / 结算）与教程弹窗期间不接受操作。
+    if (isInteractionLocked())
+        return false;
     if (PieceClickListener != null) {
         return PieceClickListener(piece);
     }
     return false;
 }
 export function onGameboardClick(pos) {
+    if (isInteractionLocked())
+        return false;
     if (GameboardClickListener != null) {
         return GameboardClickListener(pos);
     }

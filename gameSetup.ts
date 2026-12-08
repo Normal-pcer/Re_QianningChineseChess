@@ -21,6 +21,7 @@ import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
 import { applyInitialProtection } from "./initialProtection.js";
 import { LifeMarkTrigger } from "./lifeMark.js";
+import { initTutorialUI } from "./tutorials.js";
 
 export { applyInitialProtection };
 
@@ -169,6 +170,8 @@ export interface GameSetupOptions {
  * 调用前应当先初始化选子系统（Selection.setCurrentSelection）。
  */
 export function setupGame(options: GameSetupOptions = {}) {
+    // 左下角的教程入口。必须尽早建立，否则首次解锁时弹窗无处可弹。
+    initTutorialUI();
     putPieces(); // 放置棋子
     Position._calculateGameboardSize();
     if (options.onBoardClick) bindGameboardClick(options.onBoardClick);

@@ -20,6 +20,7 @@ import { showDefaultPiece, showPiece } from "./pieceFrame.js";
 import { SelectorActionCard } from "./actionCard.js";
 import { lootCard } from "./cardLooting.js";
 import { recall } from "./save.js";
+import { isInteractionLocked, waitUntilInteractable } from "./interactionLock.js";
 
 /** 玩家执红先手，AI 执黑。 */
 const HUMAN_TEAM = Team.Red;
@@ -144,6 +145,7 @@ async function performAction(action: AIAction): Promise<boolean> {
         // 手牌已满或没有可抽的卡时 lootCard 不会推进回合，这里补一次，
         // 否则 AI 会卡在自己的回合里，玩家一直等不到出手机会。
         if (getCurrentTeam() === AI_TEAM) nextRound();
+        await waitUntilInteractable();
         return true;
     }
 
@@ -180,6 +182,11 @@ async function performAction(action: AIAction): Promise<boolean> {
 async function runAITurn() {
     if (aiRunning || gameEnded || suspendAI) return;
     if (getCurrentTeam() !== AI_TEAM) return;
+    // 「生之印」演出或教程弹窗期间先别动手，过一会儿再来。
+    if (isInteractionLocked()) {
+        scheduleAI(260);
+        return;
+    }
 
     aiRunning = true;
     const difficulty = readDifficulty();
@@ -225,7 +232,11 @@ async function runAITurn() {
             return;
         }
 
-        if (success && action.kind !== "draw" && !gameEnded) nextRound();
+        if (success && action.kind !== "draw" && !gameEnded) {
+            nextRound();
+            // 回合推进可能正好触发「生之印」演出，等它演完再收尾。
+            await waitUntilInteractable();
+        }
     } finally {
         aiRunning = false;
         clearDamageFrames();
@@ -246,6 +257,7 @@ async function runAITurn() {
  */
 function doRecall() {
     if (gameEnded || aiRunning || suspendAI) return;
+    if (isInteractionLocked()) return;
     if (getCurrentTeam() !== HUMAN_TEAM) return;
     if (round < 2) {
         setStatus("没有可悔的棋了");
@@ -272,6 +284,7 @@ function doRecall() {
 
 function onBoardClick(position: Position) {
     if (gameEnded) return;
+    if (isInteractionLocked()) return;
     if (getCurrentTeam() !== HUMAN_TEAM || aiRunning) {
         setStatus("还没轮到你行动");
         return;
@@ -324,7 +337,7 @@ window.onload = () => {
     const lootButton = document.getElementById("loot-card-button");
     if (lootButton !== null) {
         lootButton.onclick = () => {
-            if (gameEnded) return;
+            if (gameEnded || isInteractionLocked()) return;
             if (getCurrentTeam() !== HUMAN_TEAM || aiRunning) {
                 setStatus("还没轮到你行动");
                 return;

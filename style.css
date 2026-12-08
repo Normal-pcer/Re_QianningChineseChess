@@ -407,20 +407,381 @@ body {
     cursor: pointer;
 }
 
-/* ---------------- 生之印角标 ---------------- */
+/* ================= 生之印：四叶草、赋予与结算演出 ================= */
 
-.life-mark-badge {
+/* 棋子身上的四叶草层 */
+.life-mark-icons {
     position: absolute;
-    top: -0.6vh;
-    right: -0.4vw;
-    padding: 0 0.25vw;
-    border-radius: 1vh;
-    background-color: #3f7d52;
-    color: #ffffff;
-    font-size: 1vh;
-    line-height: 1.5;
-    font-weight: bold;
-    white-space: nowrap;
+    inset: 0;
     pointer-events: none;
     z-index: 5;
+}
+
+.life-mark-icon {
+    position: absolute;
+    width: 1.55vh;
+    height: 1.55vh;
+    line-height: 0;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+    transform-origin: center;
+}
+
+.life-mark-icon svg,
+.life-mark-ghost svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* ①②③④ 象限：右上 / 左上 / 左下 / 右下 */
+.life-mark-icon.quad-1 {
+    right: -14%;
+    top: -14%;
+}
+.life-mark-icon.quad-2 {
+    left: -14%;
+    top: -14%;
+}
+.life-mark-icon.quad-3 {
+    left: -14%;
+    bottom: -14%;
+}
+.life-mark-icon.quad-4 {
+    right: -14%;
+    bottom: -14%;
+}
+
+/* 印记超过 4 枚时，在底部补一个数字 */
+.life-mark-count {
+    position: absolute;
+    left: 50%;
+    bottom: -30%;
+    transform: translateX(-50%);
+    padding: 0 0.3vh;
+    border-radius: 0.8vh;
+    background: #7a4a1f;
+    color: #ffffff;
+    font-size: 0.95vh;
+    line-height: 1.5;
+    font-weight: bold;
+}
+
+/* 赋予动画：新印记先藏起来，再「啪」地砸出来 */
+.life-mark-icon-pending {
+    opacity: 0;
+}
+
+.life-mark-icon-pop {
+    animation: life-mark-icon-pop 260ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+@keyframes life-mark-icon-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.2) rotate(-30deg);
+    }
+    55% {
+        opacity: 1;
+        transform: scale(1.5) rotate(5deg);
+    }
+    80% {
+        transform: scale(0.9) rotate(-3deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+    }
+}
+
+/* 被选中的棋子亮起金光（用 filter 而不是 box-shadow，
+   避免被 .has-effect 的 !important 阴影盖掉） */
+.piece.mark-granting {
+    animation: life-mark-glow 420ms ease-in-out infinite alternate;
+    z-index: 4;
+}
+
+@keyframes life-mark-glow {
+    from {
+        filter: drop-shadow(0 0 4px rgba(255, 214, 102, 0.5));
+    }
+    to {
+        filter: drop-shadow(0 0 12px rgba(255, 208, 60, 1)) drop-shadow(0 0 26px rgba(255, 166, 30, 0.85));
+    }
+}
+
+/* 演出用的一次性图标 */
+.life-mark-fx {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+}
+
+.life-mark-ghost {
+    position: absolute;
+    width: 1.55vh;
+    height: 1.55vh;
+    line-height: 0;
+    transform: translate(-50%, -50%);
+    will-change: transform, opacity;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+/* 碎裂 */
+.life-mark-ghost.shatter {
+    animation: life-mark-shatter 700ms cubic-bezier(0.3, 0.1, 0.6, 1) forwards;
+}
+
+@keyframes life-mark-shatter {
+    0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    }
+    40% {
+        opacity: 1;
+        transform: translate(calc(-50% + var(--dx) * 0.45), calc(-50% + var(--dy) * 0.45)) scale(1.25)
+            rotate(50deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.9) rotate(150deg);
+    }
+}
+
+/* 聚拢 / 旋转 */
+.life-mark-gather {
+    position: absolute;
+    width: 0;
+    height: 0;
+    transition: opacity 320ms ease;
+}
+
+.life-mark-gather.orbit {
+    animation: life-mark-orbit 1000ms cubic-bezier(0.35, 0, 0.35, 1);
+}
+
+@keyframes life-mark-orbit {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 聚拢过程中，图标位置靠 transition 平滑移动 */
+.life-mark-ghost.gather {
+    transition: left 520ms cubic-bezier(0.4, 0, 0.3, 1), top 520ms cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+/* 复苏格点 */
+.life-mark-revive-spot {
+    position: absolute;
+    width: 3.2vh;
+    height: 3.2vh;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid rgba(104, 178, 116, 0.9);
+    background: radial-gradient(circle, rgba(104, 178, 116, 0.4), rgba(104, 178, 116, 0) 72%);
+    animation: life-mark-spot 430ms ease-out;
+}
+
+@keyframes life-mark-spot {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.55);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+/* 复苏的棋子先藏起来，印记转完再登场（.piece 自带 transition: 0.3s，会自动淡入） */
+.piece.piece-reviving {
+    opacity: 0;
+}
+
+/* ================= 教程：左下角入口 + 弹窗 ================= */
+
+#tutorial-dock {
+    position: fixed;
+    left: 1rem;
+    bottom: 1rem;
+    z-index: 70;
+}
+
+.tutorial-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.95rem;
+    border: 1px solid #d8bb86;
+    border-radius: 999px;
+    background: #fdf6e8;
+    color: #6b4a1f;
+    font-family: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    transition: background 0.2s, transform 0.2s;
+}
+
+.tutorial-toggle:hover {
+    background: #f7e9cf;
+    transform: translateY(-1px);
+}
+
+.tutorial-toggle.has-new {
+    border-color: #7a4a1f;
+    animation: tutorial-dock-pulse 1200ms ease-in-out infinite;
+}
+
+@keyframes tutorial-dock-pulse {
+    0%,
+    100% {
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18), 0 0 0 0 rgba(122, 74, 31, 0.5);
+    }
+    50% {
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18), 0 0 0 7px rgba(122, 74, 31, 0);
+    }
+}
+
+#tutorial-modal {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(35, 24, 10, 0.45);
+    z-index: 90;
+}
+
+#tutorial-modal.open {
+    display: flex;
+}
+
+#tutorial-dialog {
+    width: min(660px, 88vw);
+    max-height: 84vh;
+    overflow: auto;
+    padding: 1.1rem 1.4rem 1.2rem;
+    background: #fffaf0;
+    border: 1px solid #d8bb86;
+    border-radius: 14px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.35);
+    color: #40301c;
+    font-size: 0.95rem;
+    line-height: 1.75;
+}
+
+.tutorial-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid #e8d5b3;
+    padding-bottom: 0.4rem;
+}
+
+#tutorial-title {
+    margin: 0;
+    font-size: 1.35rem;
+    color: #7a4a1f;
+    letter-spacing: 0.05em;
+}
+
+.tutorial-close {
+    border: none;
+    background: transparent;
+    color: #8a5a1b;
+    font-size: 1.3rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.2rem;
+}
+
+.tutorial-close:hover {
+    color: #40301c;
+}
+
+#tutorial-subtitle {
+    margin: 0.5rem 0 0.8rem;
+    color: #8a6b3f;
+    font-size: 0.85rem;
+}
+
+.tutorial-paragraph {
+    margin: 0 0 0.75rem;
+    text-indent: 0;
+}
+
+.tutorial-paragraph:first-of-type {
+    color: #3d2c14;
+    font-weight: bold;
+}
+
+.tutorial-footer {
+    margin-top: 0.9rem;
+    text-align: right;
+}
+
+.tutorial-back {
+    padding: 0.3rem 0.85rem;
+    border: 1px solid #d8bb86;
+    border-radius: 999px;
+    background: #fdf6e8;
+    color: #6b4a1f;
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.tutorial-back:hover {
+    background: #f7e9cf;
+}
+
+.tutorial-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.tutorial-entry + .tutorial-entry {
+    margin-top: 0.6rem;
+}
+
+.tutorial-entry-button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.6rem 1rem;
+    border: 1px solid #e8d5b3;
+    border-radius: 10px;
+    background: #fdf6e8;
+    color: #4b3718;
+    font-family: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.tutorial-entry-button:hover {
+    background: #f7e9cf;
+}
+
+.tutorial-entry.locked .tutorial-entry-button {
+    background: #f3efe7;
+    color: #a99b86;
+    cursor: not-allowed;
+}
+
+.tutorial-entry-hint {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    color: #8a6b3f;
+}
+
+.tutorial-entry.locked .tutorial-entry-hint {
+    color: #b3a794;
 }

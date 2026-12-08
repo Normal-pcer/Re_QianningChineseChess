@@ -9,6 +9,7 @@ import { initGameModules, registerResizeHandler, setupGame } from "./gameSetup.j
 import { onGameOver } from "./turnEvents.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
+import { isInteractionLocked } from "./interactionLock.js";
 
 // 初始化模块
 initGameModules();
@@ -61,16 +62,19 @@ window.onload = () => {
             }
         };
 
-    // 注册按钮的点击事件
+    // 注册按钮的点击事件（演出 / 教程期间不接受操作）
     (document.getElementById("loot-card-button") as HTMLElement).onclick = () => {
+        if (isInteractionLocked()) return;
         lootCard();
         getPlayerFromTeam(getCurrentTeam()).showActionCards();
     };
     (document.getElementById("recall-button") as HTMLElement).onclick = () => {
+        if (isInteractionLocked()) return;
         recall();
         console.log("recall");
     };
     (document.getElementById("store-button") as HTMLElement).onclick = () => {
+        if (isInteractionLocked()) return;
         storeSave();
         (document.getElementById("store-button") as HTMLElement).style.color = "gray";
         setTimeout(() => {
@@ -78,6 +82,7 @@ window.onload = () => {
         }, 1000);
     };
     (document.getElementById("load-button") as HTMLElement).onclick = () => {
+        if (isInteractionLocked()) return;
         loadSave();
         (document.getElementById("load-button") as HTMLElement).style.color = "gray";
         setTimeout(() => {
