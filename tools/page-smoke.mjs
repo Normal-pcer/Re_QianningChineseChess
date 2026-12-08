@@ -171,6 +171,8 @@ const { pieces } = await import(moduleUrl("piece.js"));
 const roundModule = await import(moduleUrl("round.js"));
 const selection = await import(moduleUrl("selection.js"));
 const teamModule = await import(moduleUrl("team.js"));
+const lifeMark = await import(moduleUrl("lifeMark.js"));
+const tutorials = await import(moduleUrl("tutorials.js"));
 await import(moduleUrl(`${page}.js`)); // 页面入口，模块顶层会注册事件并挂 window.onload
 
 check(typeof window.onload === "function", "入口脚本注册了 window.onload");
@@ -268,6 +270,38 @@ for (const piece of pieces) {
 }
 check(overlap === 0, `存活棋子位置没有重叠（重叠 ${overlap} 处）`);
 check(pieces.every((piece) => piece.dead || piece.health > 0), "所有存活棋子生命值都大于 0");
+
+/* ------------- 「生之印」与教程在两种模式下都真的跑起来了 -------------
+ * 演出会锁输入，所以放在所有交互断言之后，直接调规则层（不动动画）。
+ */
+const defenseBefore = new Map(pieces.map((piece) => [piece, piece.defense.result]));
+const tick = lifeMark.tickLifeMarks(40);
+
+check(tick !== null, "round 40 触发了生之印");
+check(tick !== null && tick.grants.length === 6, `本次赋予 6 枚（实际 ${tick ? tick.grants.length : 0}）`);
+check(
+    lifeMark.totalLifeMarks(teamModule.Team.Red) === 3 && lifeMark.totalLifeMarks(teamModule.Team.Black) === 3,
+    `双方各 3 枚（红 ${lifeMark.totalLifeMarks(teamModule.Team.Red)} / 黑 ${lifeMark.totalLifeMarks(teamModule.Team.Black)}）`
+);
+
+const marked = pieces.filter((piece) => !piece.dead && lifeMark.lifeMarkCount(piece) > 0);
+check(marked.length === 6, `印记分散在 ${marked.length} 个棋子上（期望 6）`);
+check(
+    marked.every((piece) => piece.defense.result - defenseBefore.get(piece) === 200),
+    "每个带印棋子防御力 +200"
+);
+check(
+    marked.every((piece) => {
+        const layer = piece.htmlElement?.children.find((node) => node.className === "life-mark-icons");
+        return layer !== undefined && layer.innerHTML.includes("life-mark-icon quad-1");
+    }),
+    "印记图标真的画进了棋子元素（四角四叶草）"
+);
+check(
+    tutorials.isTutorialUnlocked(tutorials.TUTORIAL_LIFE_MARK),
+    "首次达到条件时解锁了「生之印」教程"
+);
+check(tutorials.isTutorialOpen(), "并且自动弹出了教程弹窗");
 
 console.log = () => {};
 fs.rmSync(tempDir, { recursive: true, force: true });

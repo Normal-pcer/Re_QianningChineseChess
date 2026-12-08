@@ -1,5 +1,6 @@
 import { ActionCard } from "./actionCard.js";
 import { descriptionPanel } from "./descriptionPanel.js";
+import { isInteractionLocked } from "./interactionLock.js";
 import { getCurrentSelection, mainSelection } from "./selection.js";
 
 /** 当前被选中（抬起）的卡牌元素。全局同时只允许选中一张。 */
@@ -68,6 +69,8 @@ export class Player {
             // 当选中了一个卡牌，则会复原当前所有的已选中卡牌。
             // 选中卡牌后、选取目标前，在额外文本框展示完整描述。
             targetLiElement.addEventListener("click", () => {
+                // 生之印演出 / 教程弹窗期间不接受操作，避免动画底下把牌打出去。
+                if (isInteractionLocked()) return;
                 if (selectedCardElement === targetLiElement) {
                     if (usable) {
                         card.apply();
