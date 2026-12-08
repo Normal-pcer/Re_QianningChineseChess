@@ -180,6 +180,19 @@ check(pieces.length === 32, `棋盘上初始化了 ${pieces.length} 个棋子（
 check(roundModule.round === 0, `开局回合数为 ${roundModule.round}（期望 0）`);
 check(roundModule.getCurrentTeam() === "red", `开局行动方为 ${roundModule.getCurrentTeam()}（期望 red）`);
 
+const tutorialDock = document.body.children.find((node) => node.id === "tutorial-dock");
+check(tutorialDock !== undefined, "左下角常驻教程入口已建立");
+check(
+    tutorialDock !== undefined &&
+        tutorialDock.children.length === 1 &&
+        tutorialDock.children[0].className.includes("tutorial-toggle"),
+    "教程入口里有一个 .tutorial-toggle 按钮"
+);
+check(
+    document.body.children.some((node) => node.id === "tutorial-modal"),
+    "教程弹窗已建立（首次解锁时才有地方弹）"
+);
+
 if (page === "ai") {
     check(
         elementById("ai-status").textContent.includes("轮到你"),
