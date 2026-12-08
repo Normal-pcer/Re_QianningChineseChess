@@ -32,50 +32,139 @@ for (const file of fs.readdirSync(distDir)) {
 }
 fs.writeFileSync(path.join(tempDir, "package.json"), JSON.stringify({ type: "module" }));
 
-function fakeElement() {
-    const style = new Proxy(
-        {},
-        {
-            get: (target, key) => (key in target ? target[key] : ""),
-            set: (target, key, value) => {
-                target[key] = value;
-                return true;
-            },
-        }
-    );
-    return {
-        style,
-        innerHTML: "",
-        innerText: "",
-        textContent: "",
-        className: "",
-        offsetWidth: 0,
-        offsetHeight: 0,
-        isConnected: true,
-        parentElement: null,
-        classList: { add() {}, remove() {}, contains: () => false, toggle() {} },
-        appendChild() {},
-        removeChild() {},
-        remove() {},
-        setAttribute() {},
-        addEventListener() {},
-        removeEventListener() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-        getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
-    };
+// 假 DOM 元素写成类、方法挂原型：
+// 存档会 deepCopy 整颗棋子，自有属性里一旦混进函数，
+// JSON.stringify 就会把它们编成字符串，读档时 new Function 直接炸掉。
+globalThis.HTMLElement = class HTMLElement {};
+
+class FakeClassList {
+    constructor() {
+        this.names = new Set();
+    }
+    add(name) {
+        this.names.add(name);
+    }
+    remove(name) {
+        this.names.delete(name);
+    }
+    contains(name) {
+        return this.names.has(name);
+    }
+    toggle(name, force) {
+        const want = force === undefined ? !this.names.has(name) : force;
+        if (want) this.names.add(name);
+        else this.names.delete(name);
+        return want;
+    }
 }
 
-const damageBox = fakeElement();
+class FakeElement extends HTMLElement {
+    constructor() {
+        super();
+        // 真实 DOM 元素的属性都是原型上的访问器，`for...in` 什么也拿不到。
+        // 假元素照这个来：自有属性一律不可枚举，否则存档序列化会顺着
+        // children / parentElement 递归下去，直接撞上「循环引用」。
+        const own = {
+            id: "",
+            className: "",
+            textContent: "",
+            innerText: "",
+            children: [],
+            parentElement: null,
+            offsetWidth: 100,
+            offsetHeight: 100,
+            offsetLeft: 0,
+            offsetTop: 0,
+            width: 545,
+            height: 603,
+            isConnected: true,
+            _innerHTML: "",
+            classList: new FakeClassList(),
+            style: new Proxy(
+                {},
+                {
+                    get: (target, key) => (key in target ? target[key] : ""),
+                    set: (target, key, value) => {
+                        target[key] = value;
+                        return true;
+                    },
+                }
+            ),
+        };
+        for (const [key, value] of Object.entries(own)) {
+            Object.defineProperty(this, key, {
+                value,
+                writable: true,
+                enumerable: false,
+                configurable: true,
+            });
+        }
+    }
+    get innerHTML() {
+        return this._innerHTML;
+    }
+    // 置空时子节点一起清空，和真实 DOM 一致。
+    set innerHTML(value) {
+        this._innerHTML = value;
+        if (value === "") this.children.length = 0;
+    }
+    appendChild(child) {
+        this.children.push(child);
+        child.parentElement = this;
+        return child;
+    }
+    removeChild(child) {
+        const index = this.children.indexOf(child);
+        if (index >= 0) this.children.splice(index, 1);
+        return child;
+    }
+    remove() {
+        this.parentElement?.removeChild(this);
+    }
+    setAttribute() {}
+    getAttribute() {
+        return null;
+    }
+    removeAttribute() {}
+    addEventListener() {}
+    removeEventListener() {}
+    /** 只支持按类名找直接子节点（渲染印记够用了）。 */
+    querySelector(selector) {
+        if (!selector.startsWith(".")) return null;
+        const name = selector.slice(1);
+        return this.children.find((child) => String(child.className).split(/\s+/).includes(name)) ?? null;
+    }
+    querySelectorAll() {
+        return [];
+    }
+    getBoundingClientRect() {
+        return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    }
+}
+
+function fakeElement() {
+    return new FakeElement();
+}
+
+
+// 按 id 记忆化的假元素：棋子元素、血条容器这些都按需自动建，
+// 这样 putPieces() 拿到的 htmlElement 非空，印记图标与显隐才观察得到。
+const elementsById = new Map();
 globalThis.document = {
-    getElementById: (id) => (id === "damage-numbers" ? damageBox : null),
+    getElementById: (id) => {
+        if (!elementsById.has(id)) {
+            const element = fakeElement();
+            element.id = id;
+            elementsById.set(id, element);
+        }
+        return elementsById.get(id);
+    },
     querySelector: () => fakeElement(),
     querySelectorAll: () => [],
     createElement: () => fakeElement(),
     addEventListener() {},
 };
 globalThis.window = globalThis;
-globalThis.HTMLElement = class HTMLElement {};
 globalThis.localStorage = {
     store: new Map(),
     getItem(key) {
@@ -158,6 +247,17 @@ const pieceAt = (x, y) => pieces.find((p) => !p.dead && p.position.integerGrid()
 const findPiece = (team, type) => pieces.find((p) => !p.dead && p.team === team && p.type === type);
 const aliveOf = (team) => pieces.filter((p) => !p.dead && p.team === team);
 const countType = (team, type) => pieces.filter((p) => !p.dead && p.team === team && p.type === type).length;
+
+/** 棋子元素角上现在画了几个四叶草。 */
+const iconsOn = (piece) => {
+    const element = piece.htmlElement;
+    if (!element) return 0;
+    const layer = element.children.find((child) =>
+        String(child.className).split(/\s+/).includes("life-mark-icons")
+    );
+    if (!layer) return 0;
+    return (String(layer.innerHTML).match(/<span class="life-mark-icon /g) ?? []).length;
+};
 
 /* ------------------------- 1. 触发时机 ------------------------- */
 
@@ -523,6 +623,64 @@ out("\n=== 12. 悔棋 / 存档能还原印记与复苏状态 ===");
     check(
         getLastTickedRound() === 60,
         `读档后「已触发回合」为 ${getLastTickedRound()}（不会重复结算）`
+    );
+    check(
+        gunAfterLoad !== undefined && iconsOn(gunAfterLoad) === Math.min(savedMarks, 4),
+        `读档后黑炮角上重画了 ${gunAfterLoad ? iconsOn(gunAfterLoad) : "?"} 个印记图标`
+    );
+}
+
+/* --------- 12b. 悔棋 / 读档要连「棋子上的图标」和「阵亡显隐」一起还原 --------- */
+
+out("\n=== 12b. 悔棋会重画印记图标，也会把「被悔掉的复苏」重新藏起来 ===");
+{
+    // 时间线：round 37 红马阵亡 → 39（存档已含阵亡）→ 40 首次赋予 → 60 结算复苏。
+    resetBoard();
+    setRound(36);
+    nextRound(); // 存档 round 36，进入 round 37
+
+    const horse = findPiece(Team.Red, "horse");
+    check(Boolean(horse), "找一个活着的红马");
+    horse.destroyed();
+    check(horse.dead, "红马在 round 37 阵亡");
+    check(horse.htmlElement.style.display === "none", "阵亡后棋子元素被隐藏");
+
+    setRound(37);
+    nextRound(); // 存档 round 37（马已阵亡）
+    setRound(38);
+    nextRound(); // 存档 round 38
+    setRound(39);
+    nextRound(); // 存档 round 39，进入 round 40：首次赋予
+
+    check(totalLifeMarks(Team.Red) === 3 && totalLifeMarks(Team.Black) === 3, "round 40 双方各 3 枚");
+    const markedNow = pieces.filter((p) => !p.dead && lifeMarkCount(p) > 0);
+    check(
+        markedNow.length === 6 && markedNow.every((p) => iconsOn(p) === 1),
+        "6 个带印棋子角上各画了 1 个图标"
+    );
+
+    // 双方印记相等，round 60 会各复苏一个；红方缺马，复苏的正是这匹马。
+    setRound(59);
+    nextRound();
+    check(!horse.dead, "round 60 红马被复苏");
+    check(horse.htmlElement.style.display === "flex", "复苏后棋子重新显示");
+
+    // 悔棋：回到 round 39 的那份存档（马阵亡、印记尚未赋予）。
+    recall();
+    check(horse.dead, "悔棋后红马回到阵亡状态");
+    check(
+        horse.htmlElement.style.display === "none",
+        `悔棋后棋子从棋盘上消失（display=${horse.htmlElement.style.display}）`
+    );
+    check(totalLifeMarks(Team.Red) === 0 && totalLifeMarks(Team.Black) === 0, "悔棋后印记数为 0");
+    const withStaleIcons = pieces.filter((p) => iconsOn(p) > 0);
+    check(
+        withStaleIcons.length === 0,
+        `悔棋后所有棋子上的印记图标都被擦掉（残留 ${withStaleIcons.length} 个）`
+    );
+    check(
+        pieces.every((p) => iconsOn(p) === Math.min(lifeMarkCount(p), 4)),
+        "每个棋子角上的图标数量都等于它真实持有的印记数"
     );
 }
 

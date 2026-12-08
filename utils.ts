@@ -19,6 +19,13 @@ export function deepCopy<T>(value: T, seen: WeakMap<any, any> = new WeakMap()): 
         return seen.get(value);
     }
 
+    // DOM 元素直接返回本身。它是「界面」不是「数据」：
+    // 逐属性克隆出来的是一个没有布局、没有事件的空壳，
+    // 存档拿它没用，合并回局面时还会把真实元素换掉。
+    if (typeof HTMLElement !== "undefined" && value instanceof HTMLElement) {
+        return value;
+    }
+
     // 处理 Date 对象
     if (value instanceof Date) {
         const copy = new Date(value) as T;

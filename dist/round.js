@@ -4,7 +4,7 @@ import { saveCurrent } from "./save.js";
 import { runAllSchedules } from "./schedule.js";
 import { getPlayerFromTeam, Team } from "./team.js";
 import { emitTurnChange } from "./turnEvents.js";
-import { tickLifeMarks } from "./lifeMark.js";
+import { tickLifeMarks, renderLifeMarkIcons } from "./lifeMark.js";
 import { playLifeMarkSequence } from "./lifeMarkAnimation.js";
 export let round = 0;
 export const roundMap = [Team.Red, Team.Black];
@@ -40,6 +40,14 @@ export function newRound() {
         });
         // 重绘棋子
         p.draw();
+        // 印记图标挂在棋子元素上，不是数据的一部分：
+        // 悔棋 / 读档只把状态搬回来，不会碰 DOM，所以每轮开始时按数据再对一次。
+        // 阵亡棋子 draw() 会直接 return，谁也不会把它藏起来——「悔掉一次复苏」
+        // 之后棋子必须从棋盘上消失，这里一并补上。
+        renderLifeMarkIcons(p);
+        if (p.dead && p.htmlElement) {
+            p.htmlElement.style.display = "none";
+        }
     });
     // 通知订阅者（例如人机对战需要在 AI 回合自动行动）
     emitTurnChange({ round, team: getCurrentTeam() });
