@@ -718,12 +718,6 @@ body {
     color: #40301c;
 }
 
-#tutorial-subtitle {
-    margin: 0.5rem 0 0.8rem;
-    color: #8a6b3f;
-    font-size: 0.85rem;
-}
-
 .tutorial-paragraph {
     margin: 0 0 0.75rem;
     text-indent: 0;
@@ -786,15 +780,4 @@ body {
     background: #f3efe7;
     color: #a99b86;
     cursor: not-allowed;
-}
-
-.tutorial-entry-hint {
-    display: block;
-    margin-top: 0.15rem;
-    font-size: 0.8rem;
-    color: #8a6b3f;
-}
-
-.tutorial-entry.locked .tutorial-entry-hint {
-    color: #b3a794;
 }

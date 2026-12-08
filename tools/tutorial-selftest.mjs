@@ -276,9 +276,10 @@ const entryButton = entries[0]?.children[0];
 check(entryButton !== undefined, "目录条目是一个按钮");
 check(entryButton.disabled === false, "已解锁的条目可以点（未置灰）");
 check(entryButton.textContent === "生之印", "条目显示教程标题");
+check(entryButton.children.length === 0, "条目里不挂副标题等小字");
 check(
-    entryButton.children[0]?.textContent === "用印记争夺，把阵亡的棋子救回来",
-    "已解锁条目显示副标题而不是「尚未解锁」"
+    document.getElementById("tutorial-subtitle") === null,
+    "弹窗不再有副标题元素"
 );
 
 entryButton.onclick();
