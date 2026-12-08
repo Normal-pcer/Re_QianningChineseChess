@@ -25,6 +25,7 @@
 import { AttributeModifier } from "./attributeProvider.js";
 import { Damage } from "./damage.js";
 import { StatusEffect } from "./effect.js";
+import { CLOVER_SVG } from "./icons.js";
 import { giveInitialProtection } from "./initialProtection.js";
 import { Piece, pieces } from "./piece.js";
 import { Position } from "./position.js";
@@ -135,17 +136,8 @@ export function totalLifeMarks(team: string) {
 /** 四角顺序：①右上 ②左上 ③左下 ④右下（与数学象限一致）。 */
 const ICON_QUADRANTS = ["quad-1", "quad-2", "quad-3", "quad-4"];
 
-/** 棕色底、白色四叶草。 */
-export const LIFE_MARK_CLOVER_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-<circle cx="10" cy="10" r="9.4" fill="#7a4a1f" stroke="#f6e6c8" stroke-width="1.1"></circle>
-<g fill="#ffffff">
-<circle cx="10" cy="6.5" r="3.05"></circle>
-<circle cx="6.5" cy="10" r="3.05"></circle>
-<circle cx="13.5" cy="10" r="3.05"></circle>
-<circle cx="10" cy="13.5" r="3.05"></circle>
-</g>
-<circle cx="10" cy="10" r="1.15" fill="#7a4a1f"></circle>
-</svg>`;
+/** 棕色底、白色四叶草。图标本身放在 icons.ts，这里只是沿用原来的导出名。 */
+export const LIFE_MARK_CLOVER_SVG = CLOVER_SVG;
 
 function markLayerOf(piece: Piece): HTMLElement | null {
     const element = piece.htmlElement;

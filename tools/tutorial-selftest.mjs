@@ -211,6 +211,14 @@ check(
 );
 check(dock().children.length === 1 && dock().children[0].className.includes("tutorial-toggle"),
     "入口是一个 .tutorial-toggle 按钮");
+
+const toggleButton = dock().children[0];
+check(
+    typeof toggleButton.innerHTML === "string" && toggleButton.innerHTML.includes("<svg"),
+    "入口图标是内联 SVG 四叶草"
+);
+check(!toggleButton.innerHTML.includes("\u{1F340}"), "入口不再用 emoji 当图标（缺字会退化成 ⋮）");
+check(toggleButton.innerHTML.includes("教程"), "入口文字是「教程」");
 check(modal() !== null && document.getElementById("tutorial-dialog") !== null, "建立了教程弹窗与对话框");
 check(modalOpen(), "界面建好之后，补弹了那次首次解锁的弹窗");
 check(isTutorialOpen(), "弹窗状态标记为打开");
@@ -222,8 +230,8 @@ check(
     "正文第一段是设计稿指定的引导语"
 );
 check(
-    dialogBody().children.length >= 4,
-    `正文段落数为 ${dialogBody().children.length}（引导语 + 规则细节）`
+    dialogBody().children.length === 1,
+    `正文只有一段话（实际 ${dialogBody().children.length} 段）`
 );
 
 /* ------------------------- 4. 弹窗期间锁输入 ------------------------- */
