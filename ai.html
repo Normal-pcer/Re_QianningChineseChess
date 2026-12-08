@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+    <head>
+        <meta charset="UTF-8" />
+        <title>千宁中国象棋 - 人机对战</title>
+        <link rel="stylesheet" href="style.css" />
+        <style>
+            .piece svg {
+                position: absolute;
+                top: 0;
+                left: 0;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div id="game-container">
+            <div id="left-column">
+                <div id="piece-info">
+                    <div id="piece-frame" class="piece">
+                        <span class="piece-name"></span>
+                    </div>
+                    <div id="data-list-container">
+                        <ul id="data-list">
+                            <li>位置: <span id="frame-position"></span></li>
+                            <li>生命值: <span id="frame-health"></span></li>
+                            <li>生命值上限: <span id="frame-health-max"></span></li>
+                            <li>攻击力: <span id="frame-attack"></span></li>
+                            <li>防御力: <span id="frame-defense"></span></li>
+                            <li>暴击率: <span id="frame-critical"></span>%</li>
+                            <li>暴击伤害: <span id="frame-critical-damage"></span>%</li>
+                            <li>重量: <span id="frame-weight"></span></li>
+                        </ul>
+                    </div>
+                    <div id="effect-list-container">
+                        <span>状态效果:</span>
+                        <ul id="effect-list"></ul>
+                    </div>
+                </div>
+            </div>
+            <div id="center-column">
+                <div id="gameboard">
+                    <div class="background">
+                        <img src="gameboard.png" alt="棋盘" />
+                    </div>
+                    <div id="pieces">
+                        <div id="black-pieces">
+                            <div id="black-master1" class="black-piece black-master piece">
+                                <span class="piece-name">将</span>
+                            </div>
+                            <div id="black-guard1" class="black-piece black-guard piece">
+                                <span class="piece-name">士</span>
+                            </div>
+                            <div id="black-guard2" class="black-piece black-guard piece">
+                                <span class="piece-name">士</span>
+                            </div>
+                            <div id="black-elephant1" class="black-piece black-elephant piece">
+                                <span class="piece-name">象</span>
+                            </div>
+                            <div id="black-elephant2" class="black-piece black-elephant piece">
+                                <span class="piece-name">象</span>
+                            </div>
+                            <div id="black-horse1" class="black-piece black-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="black-horse2" class="black-piece black-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="black-chariot1" class="black-piece black-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="black-chariot2" class="black-piece black-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="black-gun1" class="black-piece black-gun piece">
+                                <span class="piece-name">炮</span>
+                            </div>
+                            <div id="black-gun2" class="black-piece black-gun piece">
+                                <span class="piece-name">炮</span>
+                            </div>
+                            <div id="black-pawn1" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn2" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn3" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn4" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn5" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                        </div>
+                        <div id="red-pieces">
+                            <div id="red-master1" class="red-piece red-master piece">
+                                <span class="piece-name">帥</span>
+                            </div>
+                            <div id="red-guard1" class="red-piece red-guard piece">
+                                <span class="piece-name">仕</span>
+                            </div>
+                            <div id="red-guard2" class="red-piece red-guard piece">
+                                <span class="piece-name">仕</span>
+                            </div>
+                            <div id="red-elephant1" class="red-piece red-elephant piece">
+                                <span class="piece-name">相</span>
+                            </div>
+                            <div id="red-elephant2" class="red-piece red-elephant piece">
+                                <span class="piece-name">相</span>
+                            </div>
+                            <div id="red-horse1" class="red-piece red-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="red-horse2" class="red-piece red-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="red-chariot1" class="red-piece red-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="red-chariot2" class="red-piece red-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="red-gun1" class="red-piece red-gun piece">
+                                <span class="piece-name">砲</span>
+                            </div>
+                            <div id="red-gun2" class="red-piece red-gun piece">
+                                <span class="piece-name">砲</span>
+                            </div>
+                            <div id="red-pawn1" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn2" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn3" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn4" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn5" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="tip-bars">
+                        <div id="victor-tip" style="font-size: 3em">
+                            <span></span>
+                        </div>
+                        <div id="action-bar" style="display: none">
+                            <span>请选择一个棋子</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="effects">
+                    <!--特效-->
+
+                    <div id="damage-numbers">
+                        <!--伤害数字特效-->
+                    </div>
+
+                    <div id="highlight-positions">
+                        <!--高亮位置特效-->
+                    </div>
+                </div>
+                
+            </div>
+            <div id="right-column">
+                <!--右侧列-->
+                <div id="ai-panel">
+                    <div id="ai-status">轮到你行动</div>
+                    <div class="ai-row">
+                        <label for="ai-difficulty">难度</label>
+                        <select id="ai-difficulty">
+                            <option value="easy">简单</option>
+                            <option value="normal" selected>普通</option>
+                            <option value="hard">困难</option>
+                        </select>
+                    </div>
+                    <div class="ai-row ai-hint">你执红先手，AI 执黑</div>
+                </div>
+                <div id="buttons">
+                    <span id="loot-card-button">抽卡</span>
+                    <span id="recall-button">悔棋</span>
+                    <span id="restart-button">重新开始</span>
+                </div>
+                <div id="round-tip">
+                    <span>你</span> 正在行动
+                </div>
+                <div id="player-assets">
+                    <div id="action-cards">
+                        <p>红方技能卡</p>
+                        <ul id="red-action-cards-list" class="action-cards-list"></ul>
+                        <p>黑方技能卡</p>
+                        <ul id="black-action-cards-list" class="action-cards-list"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 完整描述文本框：浮在页面最上层，位置由 descriptionPanel 贴在触发元素旁边 -->
+        <div id="description-panel" style="display: none">
+            <div id="description-panel-header">
+                <span id="description-panel-title"></span>
+                <button id="description-panel-close" type="button" title="关闭">×</button>
+            </div>
+            <div id="description-panel-body"></div>
+        </div>
+
+        <script src="./dist/ai.js" type="module"></script>
+    </body>
+</html>

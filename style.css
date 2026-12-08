@@ -364,3 +364,45 @@ body {
     font-size: 0.85em;
     color: gray;
 }
+
+/* ---------------- 人机对战右侧的 AI 面板 ---------------- */
+
+#ai-panel {
+    padding: 0.8vh 0.6vw;
+    font-size: 1.4vh;
+    line-height: 1.6;
+    border-bottom: 1px solid #d8bb86;
+    margin-bottom: 0.6vh;
+}
+
+/* AI 的当前状态（思考中 / 使用了什么卡 / 走了哪一步） */
+#ai-status {
+    min-height: 3.6vh;
+    font-weight: bold;
+    color: #6b4a1f;
+    overflow-wrap: anywhere;
+}
+
+#ai-panel .ai-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5vw;
+}
+
+#ai-panel .ai-row.ai-hint {
+    justify-content: flex-start;
+    color: gray;
+    font-size: 1.2vh;
+}
+
+#ai-difficulty {
+    font-size: 1.3vh;
+    padding: 0.2vh 0.2vw;
+}
+
+#restart-button {
+    color: #8a5a1b;
+    text-decoration: underline;
+    cursor: pointer;
+}
