@@ -124,7 +124,8 @@ class MultiplicationArea<T> {
     }
 }
 
-export class AttributeModifier<T> {
+@TypeRegistry.register()
+export class AttributeModifier<T> extends Serializable {
     amount: T;
     expire: number = Infinity;
     operation: MergeStrategy<T>;
@@ -151,6 +152,7 @@ export class AttributeModifier<T> {
         clearOnExpire: boolean = true,
         clearOnDisable: boolean = true
     ) {
+        super();
         this.amount = amount;
         if (operation === null) {
             if (typeof amount === "number" && numberModifier) {
@@ -166,12 +168,29 @@ export class AttributeModifier<T> {
         this.clearOnExpire = clearOnExpire;
         this.clearOnDisable = clearOnDisable;
 
+        if (amount === undefined) {
+            // 反序列化时用来占位的无参构造：真正的内容随后会被逐字段覆盖，
+            // 这里不要占用全局 id，否则会在注册表里留下一堆空壳。
+            this.id = -1;
+            return;
+        }
+
         while (modifiers[attributeModifierId] !== undefined) {
             attributeModifierId++;
         }
         this.id = attributeModifierId;
         modifiers[attributeModifierId] = this;
         attributeModifierId++;
+    }
+
+    /**
+     * 反序列化之后把自身登记回全局表。
+     * StatusEffect 通过 relatedModifierIds 查表拿修饰器，所以这一步是必须的。
+     */
+    afterRevive() {
+        // Infinity 无法用 JSON 表示，序列化后会变成 null；恢复成「永不过期」。
+        if (this.expire === null || this.expire === undefined) this.expire = Infinity;
+        if (this.id >= 0) modifiers[this.id] = this;
     }
 
     enable() {
