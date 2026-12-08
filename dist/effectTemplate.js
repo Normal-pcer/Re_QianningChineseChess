@@ -14,6 +14,11 @@ import { StatusEffect, TickActionStrategy } from "./effect.js";
 import { round } from "./round.js";
 import { TypeRegistry } from "./serialize.js";
 /**
+ * 剧毒药水的扣血下限：无论叠了多少层毒，至多把目标生命值压到生命值上限的 5%。
+ * 与卡面描述「至多使生命值降低到 5%」保持一致，因此毒伤永远不会致死。
+ */
+const POTION_HEALTH_FLOOR_RATIO = 0.05;
+/**
  * 一个便利基类，用于创建一些相似的状态效果。
  * 可以看作工厂类。
  */
@@ -127,8 +132,12 @@ let PotionTickAction = class PotionTickAction extends TickActionStrategy {
         let limit = target.maxHealth.result;
         if (target.health <= 0)
             return;
+        // 剧毒不致死：已经在下限以下就不再结算，免得刷出 0 点伤害
+        if (target.health <= limit * POTION_HEALTH_FLOOR_RATIO)
+            return;
         let damageAmount = (2 * this.level + 1) / 100 * limit + 40 * this.level;
         let damageObject = new Damage(DamageType.Magic, damageAmount, null, target);
+        damageObject.withHealthFloor(POTION_HEALTH_FLOOR_RATIO);
         damageObject.apply();
     }
 };
@@ -142,7 +151,7 @@ export class PotionEffectTemplate extends StatusEffectTemplate {
         super("剧毒", "potion");
     }
     getDescription(level) {
-        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害。`;
+        return `每轮造成 ${2 * level + 1}% 生命值上限 + ${40 * level} 的魔法伤害，至多使生命值降低到 ${POTION_HEALTH_FLOOR_RATIO * 100}%。`;
     }
     onApply(target, level, expire) {
         return [];

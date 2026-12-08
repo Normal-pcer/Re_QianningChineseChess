@@ -42,6 +42,12 @@ export class Damage {
     origin = null;
     target;
     isCritical = false;
+    /**
+     * 扣血下限比例：结算后目标的生命值不会低于「生命值上限 × 该比例」。
+     * 0 表示没有下限，即这一击可以击杀目标。
+     * 用于剧毒药水这类「至多把生命值压到某个比例」的伤害。
+     */
+    healthFloorRatio = 0;
     quasiMoveTarget;
     repelTarget;
     constructor(type, amount, source, target, isCritical = false, quasiMoveTarget = null, repelTarget = null) {
@@ -56,12 +62,27 @@ export class Damage {
     /**
      * 获取计算目标防御力的实际伤害值，即目标扣血量。
      * 计算公式：实际伤害 = 伤害值 * (1/2)^(目标防御力/1000)
+     * 若设置了扣血下限，会被裁剪到「不会把生命值压到下限以下」，因此这里返回的
+     * 同时也是这一击真正能扣掉的血量（飘字与实际扣血始终一致）。
      */
     get realAmount() {
         let defense = this.target.defense.result;
         if (this.type == DamageType.Magic)
             defense /= 2;
-        return this.amount * Math.pow(2, -defense / 1000);
+        const rawAmount = this.amount * Math.pow(2, -defense / 1000);
+        if (this.healthFloorRatio <= 0)
+            return rawAmount;
+        const floor = this.target.maxHealth.result * this.healthFloorRatio;
+        const maxLoss = Math.max(0, this.target.health - floor);
+        return Math.min(rawAmount, maxLoss);
+    }
+    /**
+     * 设置扣血下限：结算后目标生命值不会低于「生命值上限 × ratio」。
+     * 目标已经处于下限以下时，这一击不会造成任何伤害。
+     */
+    withHealthFloor(ratio) {
+        this.healthFloorRatio = ratio;
+        return this;
     }
     apply() {
         if (this.target === null)
