@@ -14,7 +14,6 @@ export class TriggerManager {
     static trigger(event, ...args) {
         for (let trigger of this.triggers) {
             if (trigger.event === event) {
-                console.log(`Trigger: `, trigger);
                 trigger.action(...args);
             }
         }

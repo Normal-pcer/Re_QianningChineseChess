@@ -60,7 +60,6 @@ function correctDistanceByWeight(distance, weight) {
     if (weight >= infinityWeight) {
         reduceProbability = 1;
     }
-    console.log("reduceProbability: " + reduceProbability);
     let result = 0;
     for (let i = 1; i <= distance; i++) {
         if (fixedRandom(`correctDistanceByWeight round ${round} team ${getCurrentTeam()}`) > reduceProbability) {

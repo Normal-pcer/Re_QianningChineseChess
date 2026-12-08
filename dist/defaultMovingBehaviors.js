@@ -80,7 +80,6 @@ export class DefaultMovingBehaviors {
     static master = (piece) => {
         const RED_ORIGIN = new Position(4, 0, true);
         const BLACK_ORIGIN = new Position(4, 9, true);
-        console.log(piece);
         let team = piece.team;
         let config = team === Team.Red ? RED_BASE : BLACK_BASE;
         let origin = team === Team.Red ? RED_ORIGIN : BLACK_ORIGIN;
@@ -96,7 +95,6 @@ export class DefaultMovingBehaviors {
                 piece.position.manhattanDistance(pos) == 1, BOARD); // 被击出九宫格，可以向靠近九宫格的方向移动
     };
     static masterAttack = (piece) => {
-        console.log(piece);
         return DefaultMovingBehaviors.master(piece).concat(ray(piece.position, new Vector2(0, 1))
             .concat(ray(piece.position, new Vector2(0, -1)))
             .filter((pos) => pos.owner != null && pos.owner.type === PieceType.Master));
