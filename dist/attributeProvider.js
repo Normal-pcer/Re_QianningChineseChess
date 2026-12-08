@@ -4,6 +4,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 import { round } from "./round.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 let attributeModifierId = 0;
@@ -118,7 +121,7 @@ class MultiplicationArea {
         return result;
     }
 }
-export class AttributeModifier {
+let AttributeModifier = class AttributeModifier extends Serializable {
     amount;
     expire = Infinity;
     operation;
@@ -136,6 +139,7 @@ export class AttributeModifier {
      * @param numberModifier - 如果为true，则amount会被优先视为数字，否则视为普通值；如果amount不是数字，则该参数无效
      */
     constructor(amount, expire = Infinity, expireOffset = -1, operation = null, numberModifier = true, clearOnExpire = true, clearOnDisable = true) {
+        super();
         this.amount = amount;
         if (operation === null) {
             if (typeof amount === "number" && numberModifier) {
@@ -154,6 +158,12 @@ export class AttributeModifier {
             this.expire = round + expire + expireOffset;
         this.clearOnExpire = clearOnExpire;
         this.clearOnDisable = clearOnDisable;
+        if (amount === undefined) {
+            // 反序列化时用来占位的无参构造：真正的内容随后会被逐字段覆盖，
+            // 这里不要占用全局 id，否则会在注册表里留下一堆空壳。
+            this.id = -1;
+            return;
+        }
         while (modifiers[attributeModifierId] !== undefined) {
             attributeModifierId++;
         }
@@ -161,13 +171,29 @@ export class AttributeModifier {
         modifiers[attributeModifierId] = this;
         attributeModifierId++;
     }
+    /**
+     * 反序列化之后把自身登记回全局表。
+     * StatusEffect 通过 relatedModifierIds 查表拿修饰器，所以这一步是必须的。
+     */
+    afterRevive() {
+        // Infinity 无法用 JSON 表示，序列化后会变成 null；恢复成「永不过期」。
+        if (this.expire === null || this.expire === undefined)
+            this.expire = Infinity;
+        if (this.id >= 0)
+            modifiers[this.id] = this;
+    }
     enable() {
         this.enabled = true;
     }
     disable() {
         this.enabled = false;
     }
-}
+};
+AttributeModifier = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [Object, Number, Object, Object, Boolean, Boolean, Boolean])
+], AttributeModifier);
+export { AttributeModifier };
 export function getAttributeModifierById(id) {
     return modifiers[id];
 }

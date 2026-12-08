@@ -17,7 +17,55 @@ import { TriggerManager } from "./trigger.js";
 import { schedules } from "./schedule.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 import { getLastTickedRound, setLastTickedRound } from "./lifeMark.js";
+import { getAttributeModifierById } from "./attributeProvider.js";
 const saves = [];
+/**
+ * 按存档整体还原「状态效果」与「属性修饰器」。
+ *
+ * deepMerge 是按数组下标合并的：只要某个状态效果（例如初始之护）在存档之后过期并被移除，
+ * 后面所有效果的下标就会整体前移，合并时会把 A 的效果套到 B 身上。
+ * 生之印是长期存在的效果，一旦串位，「哪个棋子带几枚印」就全乱了，所以这里不合并、直接重建。
+ */
+function restoreProvider(live, saved) {
+    if (!live || !saved || !Array.isArray(saved.multiplicationAreas))
+        return;
+    saved.multiplicationAreas.forEach((savedArea, index) => {
+        const area = live.area(index); // NumberAttributeProvider 会自动补齐乘区
+        if (!area)
+            return;
+        area.base = savedArea.base;
+        const restored = [];
+        (savedArea.modifiers ?? []).forEach((entry) => {
+            if (entry === null || entry === undefined)
+                return;
+            // 修饰器是全局表里的单例（StatusEffect 通过 id 查表），优先复用已有对象。
+            const existing = typeof entry.id === "number" ? getAttributeModifierById(entry.id) : undefined;
+            if (!existing) {
+                restored.push(entry);
+                return;
+            }
+            existing.amount = entry.amount;
+            existing.expire = entry.expire;
+            existing.enabled = entry.enabled;
+            existing.clearOnExpire = entry.clearOnExpire;
+            existing.clearOnDisable = entry.clearOnDisable;
+            restored.push(existing);
+        });
+        area.modifiers = restored;
+    });
+}
+function restorePieceSnapshot(live, saved) {
+    live.statusEffects = deepCopy(saved.statusEffects);
+    const providers = [
+        [live.attackDamage, saved.attackDamage],
+        [live.defense, saved.defense],
+        [live.criticalRate, saved.criticalRate],
+        [live.criticalDamage, saved.criticalDamage],
+        [live.maxHealth, saved.maxHealth],
+        [live.weight, saved.weight],
+    ];
+    providers.forEach(([target, source]) => restoreProvider(target, source));
+}
 let Save = Save_1 = class Save extends Serializable {
     pieces = [];
     players = {};
@@ -93,6 +141,12 @@ let Save = Save_1 = class Save extends Serializable {
         mergePlayerFromTeam(Team.Black, this.players[Team.Black]);
         mergePlayerFromTeam(Team.Red, this.players[Team.Red]);
         deepMerge(pieces, this.pieces, true);
+        // 状态效果与属性修饰器按数组下标合并会串位，这里逐棋子按存档重建。
+        pieces.forEach((piece, index) => {
+            const snapshot = this.pieces[index];
+            if (snapshot)
+                restorePieceSnapshot(piece, snapshot);
+        });
         setRound(this.round);
         // 旧存档没有这个字段，读出来是 undefined，按「从未触发」处理。
         setLastTickedRound(Number.isFinite(this.lastTickedRound) ? this.lastTickedRound : -Infinity);
@@ -104,6 +158,12 @@ Save = Save_1 = __decorate([
     __metadata("design:paramtypes", [Array, Object, Number, Array, Array])
 ], Save);
 export { Save };
+/**
+ * 清空悔棋栈。重开一局或自测时用来避免沿用上一局的存档。
+ */
+export function clearSaves() {
+    saves.length = 0;
+}
 /**
  * 保存当前的游戏局面。
  */
