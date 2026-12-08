@@ -100,7 +100,9 @@ class MultiplicationArea {
     }
     get result() {
         let result = this.base;
-        for (let modifier of this.modifiers) {
+        // 遍历副本：数组里可能同时存在已失效的修饰器，而下面会把它 splice 掉。
+        // 直接对 this.modifiers 做 for...of 会因此打乱索引，漏算紧随其后的那一个修饰器。
+        for (let modifier of this.modifiers.slice()) {
             if (!modifier.enabled) {
                 if (modifier.clearOnDisable)
                     this.modifiers.splice(this.modifiers.indexOf(modifier), 1);
