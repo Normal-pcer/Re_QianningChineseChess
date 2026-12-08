@@ -406,3 +406,21 @@ body {
     text-decoration: underline;
     cursor: pointer;
 }
+
+/* ---------------- 生之印角标 ---------------- */
+
+.life-mark-badge {
+    position: absolute;
+    top: -0.6vh;
+    right: -0.4vw;
+    padding: 0 0.25vw;
+    border-radius: 1vh;
+    background-color: #3f7d52;
+    color: #ffffff;
+    font-size: 1vh;
+    line-height: 1.5;
+    font-weight: bold;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 5;
+}

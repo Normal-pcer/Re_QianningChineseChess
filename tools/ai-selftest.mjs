@@ -98,7 +98,13 @@ const { pieces } = await import(moduleUrl("piece.js"));
 const { getPlayerFromTeam } = await import(moduleUrl("team.js"));
 const roundModule = await import(moduleUrl("round.js"));
 const { getCurrentTeam, nextRound, setRound } = roundModule;
-const { initGameModules, putPieces, applyInitialProtection } = await import(moduleUrl("gameSetup.js"));
+const { initGameModules, putPieces, applyInitialProtection, registerGameTriggers } = await import(
+    moduleUrl("gameSetup.js")
+);
+const { TriggerManager } = await import(moduleUrl("trigger.js"));
+const { seed } = await import(moduleUrl("random.js"));
+const lifeMark = await import(moduleUrl("lifeMark.js"));
+const { setLifeMarksEnabled, lifeMarkStats, resetLifeMarkStats, setLastTickedRound } = lifeMark;
 const { SelectorActionCard } = await import(moduleUrl("actionCard.js"));
 const { lootCard } = await import(moduleUrl("cardLooting.js"));
 const { chooseAction, listActions, pickBestCardPlan, describePiece } = await import(
@@ -112,6 +118,9 @@ const games = Number(process.argv[2] ?? 3);
 const MAX_ROUNDS = 600;
 const DIFFICULTY = process.env.AI_DIFFICULTY ?? "normal";
 const VERBOSE = Boolean(process.env.AI_DEBUG);
+/** 设置 AI_SEED 后每局使用固定种子，便于 A/B 对比。 */
+const FIXED_SEED = process.env.AI_SEED ? Number(process.env.AI_SEED) : null;
+if (process.env.LIFEMARK === "0") setLifeMarksEnabled(false);
 
 const originalLog = console.log;
 const mute = () => {
@@ -127,6 +136,14 @@ onTurnChange(() => turnEvents++);
 
 let totalRounds = 0;
 let failures = 0;
+let totalNoAttack = 0;
+let totalPlies = 0;
+let totalAttackers = 0;
+let longestNoAttackOverall = 0;
+let totalRevived = 0;
+let totalStolen = 0;
+let totalFailed = 0;
+let totalGranted = 0;
 let decisive = 0;
 
 for (let game = 0; game < games; game++) {
@@ -136,15 +153,28 @@ for (let game = 0; game < games; game++) {
     pieces.length = 0;
     resetGameOver();
     initGameModules();
+    if (FIXED_SEED !== null) seed(FIXED_SEED + game);
+    resetLifeMarkStats();
+    setLastTickedRound(-Infinity);
     setRound(0);
     putPieces();
     applyInitialProtection();
+    // 每局都要重置触发器，否则局与局之间会累积重复的触发器
+    TriggerManager.setTriggers([]);
+    registerGameTriggers();
 
     let attacks = 0;
     let moves = 0;
     let draws = 0;
     let cardUses = 0;
     let illegal = 0;
+    /** 没有任何攻击可选的手数。 */
+    let noAttackPlies = 0;
+    /** 连续无攻击手数的最长值。 */
+    let longestNoAttack = 0;
+    let noAttackStreak = 0;
+    /** 本局复苏过多少棋子。 */
+    let revived = 0;
     /** 有攻击可选、但最终选择了移动的步数。 */
     let missedAttacks = 0;
     /** 连续多少步「双方都打不到对方」，用于识别和棋局面。 */
@@ -174,6 +204,13 @@ for (let game = 0; game < games; game++) {
         // 2. 消耗回合的行动
         const actions = listActions(team);
         const attackActions = actions.filter((action) => action.kind === "attack");
+        if (attackActions.length === 0) {
+            noAttackPlies++;
+            noAttackStreak++;
+            longestNoAttack = Math.max(longestNoAttack, noAttackStreak);
+        } else {
+            noAttackStreak = 0;
+        }
         if (attackActions.length === 0) {
             idlePlies++;
             if (idlePlies > 80) {
@@ -222,13 +259,18 @@ for (let game = 0; game < games; game++) {
     const victory = getVictory();
     totalRounds += roundModule.round;
 
+    const attackersLeft = pieces.filter(
+        (p) => !p.dead && (p.type === "chariot" || p.type === "horse" || p.type === "gun")
+    ).length;
+
     unmute();
     const conclusion =
         victory !== null ? `${victory} 胜` : deadPosition ? "和局（双方都打不到对方）" : "超过回合上限";
     out(
         `第 ${game + 1} 局：${conclusion}` +
             `  回合 ${roundModule.round}  攻击 ${attacks}  移动 ${moves}（本可攻击却移动 ${missedAttacks}）` +
-            `  抽卡 ${draws}  用卡 ${cardUses}  非法行动 ${illegal}`
+            `  抽卡 ${draws}  用卡 ${cardUses}  非法行动 ${illegal}` +
+            `  残存车马炮 ${attackersLeft}  无攻击手 ${noAttackPlies}/${roundModule.round}`
     );
     if (victory !== null) decisive++;
 
@@ -241,6 +283,15 @@ for (let game = 0; game < games; game++) {
             );
         }
     }
+
+    totalRevived += lifeMarkStats.revived;
+    totalStolen += lifeMarkStats.stolen;
+    totalFailed += lifeMarkStats.failed;
+    totalGranted += lifeMarkStats.granted;
+    totalNoAttack += noAttackPlies;
+    totalPlies += roundModule.round;
+    totalAttackers += attackersLeft;
+    longestNoAttackOverall = Math.max(longestNoAttackOverall, longestNoAttack);
 
     if (illegal > 0) {
         out("  ⚠ 出现了非法行动，说明候选行动的过滤有问题");
@@ -255,6 +306,12 @@ unmute();
 out(
     `\n平均回合数：${(totalRounds / games).toFixed(1)}` +
         `  分出胜负 ${decisive}/${games}  难度 ${DIFFICULTY}  回合事件 ${turnEvents}`
+);
+out(
+    `生之印：赋予 ${totalGranted} 枚  被夺取 ${totalStolen} 枚  复苏 ${totalRevived} 次  结算放弃 ${totalFailed} 次\n` +
+        `终局平均残存车马炮：${(totalAttackers / games).toFixed(2)} / 12` +
+        `  无攻击手数占比：${((totalNoAttack / Math.max(1, totalPlies)) * 100).toFixed(1)}%` +
+        `  最长连续无攻击：${longestNoAttackOverall}`
 );
 out(failures === 0 ? "✅ 自测通过：没有崩溃、没有非法行动" : `❌ 有 ${failures} 局出现非法行动`);
 

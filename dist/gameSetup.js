@@ -23,6 +23,9 @@ import { DamageTrigger, TriggerManager } from "./trigger.js";
 import { TypeRegistry } from "./serialize.js";
 import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
+import { applyInitialProtection } from "./initialProtection.js";
+import { LifeMarkTrigger } from "./lifeMark.js";
+export { applyInitialProtection };
 /**
  * 初始化与 DOM 无关的游戏模块。
  * 每个入口页面在加载时调用一次即可。
@@ -118,18 +121,13 @@ export function registerMasterSelfDefenseTrigger() {
     TriggerManager.addTrigger(new MasterSelfDefenseTrigger());
 }
 /**
- * 注册初始之护状态效果，用于防止开局打马。
- * 对于所有棋子，提升 11000 点防御力，持续 3 回合。
+ * 注册对局需要的全部触发器。
+ * 设置 initialProtection 的 registerMasterSelfDefenseTrigger 保留原样，
+ * 供只关心御守三晖的旧调用方使用。
  */
-export function applyInitialProtection() {
-    let newDefenseModifiers = [];
-    pieces.forEach((piece) => {
-        newDefenseModifiers.push(new AttributeModifier(11000, 3 * 2));
-        piece.defense.area(0).modify(newDefenseModifiers[newDefenseModifiers.length - 1]);
-    });
-    pieces.forEach((piece) => {
-        piece.pushEffects(new StatusEffect("初始之护", "initialProtection", "提升11000点防御力", newDefenseModifiers));
-    });
+export function registerGameTriggers() {
+    TriggerManager.addTrigger(new MasterSelfDefenseTrigger());
+    TriggerManager.addTrigger(new LifeMarkTrigger());
 }
 /**
  * 把棋盘上的点击转换为格点坐标，并交给回调处理。
@@ -159,7 +157,7 @@ export function setupGame(options = {}) {
     if (options.onBoardClick)
         bindGameboardClick(options.onBoardClick);
     initPieceElements();
-    registerMasterSelfDefenseTrigger();
+    registerGameTriggers();
     applyInitialProtection();
     // 第零轮开始
     saveCurrent();

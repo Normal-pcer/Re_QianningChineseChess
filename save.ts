@@ -9,6 +9,7 @@ import { Trigger, TriggerManager } from "./trigger.js";
 import { schedules, Schedule } from "./schedule.js";
 import { StatusEffect } from "./effect.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
+import { getLastTickedRound, setLastTickedRound } from "./lifeMark.js";
 
 const saves: Save[] = [];
 
@@ -19,6 +20,11 @@ export class Save extends Serializable {
     round: number = 0;
     triggers: Trigger[] = [];
     schedules: Schedule[] = [];
+    /**
+     * 最后一个已经处理过「生之印」的回合。
+     * 悔棋 / 读档回到触发回合时要靠它判断是否已经结算过，避免重复赋予与复苏。
+     */
+    lastTickedRound: number = -Infinity;
 
     constructor(
         pieces: Piece[],
@@ -33,6 +39,7 @@ export class Save extends Serializable {
         this.round = round;
         this.triggers = deepCopy(triggers);
         this.schedules = deepCopy(schedules);
+        this.lastTickedRound = getLastTickedRound();
     }
 
     /**
@@ -92,6 +99,8 @@ export class Save extends Serializable {
         mergePlayerFromTeam(Team.Red, this.players[Team.Red]);
         deepMerge(pieces, this.pieces, true);
         setRound(this.round);
+        // 旧存档没有这个字段，读出来是 undefined，按「从未触发」处理。
+        setLastTickedRound(Number.isFinite(this.lastTickedRound) ? this.lastTickedRound : -Infinity);
         newRound(); // 刷新显示
     }
 }

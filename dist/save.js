@@ -16,6 +16,7 @@ import { getCallback, getCallbackRegistryKey } from "./callbackRegister.js";
 import { TriggerManager } from "./trigger.js";
 import { schedules } from "./schedule.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
+import { getLastTickedRound, setLastTickedRound } from "./lifeMark.js";
 const saves = [];
 let Save = Save_1 = class Save extends Serializable {
     pieces = [];
@@ -23,6 +24,11 @@ let Save = Save_1 = class Save extends Serializable {
     round = 0;
     triggers = [];
     schedules = [];
+    /**
+     * 最后一个已经处理过「生之印」的回合。
+     * 悔棋 / 读档回到触发回合时要靠它判断是否已经结算过，避免重复赋予与复苏。
+     */
+    lastTickedRound = -Infinity;
     constructor(pieces, players, round, triggers, schedules) {
         super();
         this.pieces = deepCopy(pieces);
@@ -30,6 +36,7 @@ let Save = Save_1 = class Save extends Serializable {
         this.round = round;
         this.triggers = deepCopy(triggers);
         this.schedules = deepCopy(schedules);
+        this.lastTickedRound = getLastTickedRound();
     }
     /**
      * 将存档转换为 JSON 字符串。
@@ -87,6 +94,8 @@ let Save = Save_1 = class Save extends Serializable {
         mergePlayerFromTeam(Team.Red, this.players[Team.Red]);
         deepMerge(pieces, this.pieces, true);
         setRound(this.round);
+        // 旧存档没有这个字段，读出来是 undefined，按「从未触发」处理。
+        setLastTickedRound(Number.isFinite(this.lastTickedRound) ? this.lastTickedRound : -Infinity);
         newRound(); // 刷新显示
     }
 };
