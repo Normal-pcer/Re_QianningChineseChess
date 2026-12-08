@@ -19,7 +19,6 @@ const TUTORIALS = [
     {
         id: TUTORIAL_LIFE_MARK,
         title: "生之印",
-        subtitle: "用印记争夺，把阵亡的棋子救回来",
         paragraphs: [
             "当棋局进行到一定的阶段，将会定期为双方随机的棋子施加“生之印”。通过攻击争夺生之印，可以获得复苏己方棋子的机会……",
         ],
@@ -151,8 +150,6 @@ export function initTutorialUI() {
     closeButton.title = "关闭";
     header.appendChild(title);
     header.appendChild(closeButton);
-    const subtitle = document.createElement("p");
-    subtitle.id = "tutorial-subtitle";
     const body = document.createElement("div");
     body.id = "tutorial-body";
     const footer = document.createElement("div");
@@ -160,13 +157,12 @@ export function initTutorialUI() {
     const backButton = createButton("tutorial-back", "全部教程");
     footer.appendChild(backButton);
     dialog.appendChild(header);
-    dialog.appendChild(subtitle);
     dialog.appendChild(body);
     dialog.appendChild(footer);
     modal.appendChild(dialog);
     document.body.appendChild(dock);
     document.body.appendChild(modal);
-    dom = { dock, dockButton, modal, title, subtitle, body, backButton };
+    dom = { dock, dockButton, modal, title, body, backButton };
     dockButton.onclick = () => {
         if (currentId === null && modalOpen)
             closeTutorial();
@@ -195,7 +191,6 @@ function renderList() {
     if (dom === null)
         return;
     dom.title.textContent = "教程";
-    dom.subtitle.textContent = "本设备已经解锁的机制说明，随时可以回来翻。";
     dom.backButton.style.display = "none";
     dom.body.innerHTML = "";
     const entries = listTutorials();
@@ -211,12 +206,10 @@ function renderList() {
     entries.forEach(({ definition, unlocked }) => {
         const item = document.createElement("li");
         item.className = unlocked ? "tutorial-entry" : "tutorial-entry locked";
+        // 只放标题，不再挂副标题或「尚未解锁」之类的小字：
+        // 能不能点，看按钮本身是灰的还是亮的就够了。
         const button = createButton("tutorial-entry-button", definition.title);
         button.disabled = !unlocked;
-        const hint = document.createElement("span");
-        hint.className = "tutorial-entry-hint";
-        hint.textContent = unlocked ? definition.subtitle : "尚未在对局中解锁";
-        button.appendChild(hint);
         if (unlocked) {
             button.onclick = () => openTutorial(definition.id);
         }
@@ -230,7 +223,6 @@ function renderTutorial(definition) {
         return;
     const container = dom.body;
     dom.title.textContent = definition.title;
-    dom.subtitle.textContent = definition.subtitle;
     dom.backButton.style.display = "inline-block";
     container.innerHTML = "";
     definition.paragraphs.forEach((text) => {
