@@ -13,6 +13,7 @@
  *   - 在机制第一次触发时调用 unlockTutorial("id")，返回 true 表示这是首次。
  */
 import { acquireInteractionLock } from "./interactionLock.js";
+import { CLOVER_SVG } from "./icons.js";
 export const TUTORIAL_LIFE_MARK = "lifeMark";
 const TUTORIALS = [
     {
@@ -21,10 +22,6 @@ const TUTORIALS = [
         subtitle: "用印记争夺，把阵亡的棋子救回来",
         paragraphs: [
             "当棋局进行到一定的阶段，将会定期为双方随机的棋子施加“生之印”。通过攻击争夺生之印，可以获得复苏己方棋子的机会……",
-            "每一枚「生之印」提供 +200 防御力，并且可以叠加。棋子四角的四叶草就是它身上的印记，攒得越多，越难被打动。",
-            "带印的棋子一旦被攻击，身上的印记会全部转移到造成伤害的棋子上——打谁，就把谁的印抢过来。",
-            "每 10 回合结算一次：印记更多的一方复苏一个棋子；双方数量相等则各自复苏一个。复苏的棋子从马 / 炮 / 车中挑自己剩余最少的那种，满血回到出生点，并带有 2 回合的初始之护。",
-            "结算之后，双方手上的印记会被全部消耗，下一轮重新从零开始争夺。",
         ],
     },
 ];
@@ -117,7 +114,6 @@ let modalLockRelease = null;
  * 万一解锁发生在建界面之前，也不能白白吞掉这次首次弹窗。
  */
 let pendingPopupId = null;
-const CLOVER_HINT = "🍀";
 function createButton(className, text) {
     const button = document.createElement("button");
     button.type = "button";
@@ -138,7 +134,10 @@ export function initTutorialUI() {
         return;
     const dock = document.createElement("div");
     dock.id = "tutorial-dock";
-    const dockButton = createButton("tutorial-toggle", `${CLOVER_HINT} 教程`);
+    // 图标用内联 SVG，不用 emoji：emoji 缺字时会退化成「⋮」，看起来像按钮坏了。
+    const dockButton = createButton("tutorial-toggle", "");
+    dockButton.innerHTML = `${CLOVER_SVG}<span class="tutorial-toggle-text">教程</span>`;
+    dockButton.setAttribute("aria-label", "查看教程");
     dock.appendChild(dockButton);
     const modal = document.createElement("div");
     modal.id = "tutorial-modal";
