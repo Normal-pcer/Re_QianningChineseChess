@@ -5,6 +5,13 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Launch Integrated Browser",
+            "request": "launch",
+            "type": "editor-browser",
+            "url": "http://localhost:1919",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
             "name": "Open in Edge",
             "type": "msedge",
             "request": "launch",

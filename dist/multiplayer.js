@@ -7,9 +7,8 @@ import { lootCard } from "./cardLooting.js";
 import { loadSave, recall, storeSave } from "./save.js";
 import { initGameModules, registerResizeHandler, setupGame } from "./gameSetup.js";
 import { onGameOver } from "./turnEvents.js";
-import { Damage } from "./damage.js";
-import { DamageType } from "./damageType.js";
 import { isInteractionLocked } from "./interactionLock.js";
+import { setRound } from "./round.js";
 // 初始化模块
 initGameModules();
 /**
@@ -95,13 +94,7 @@ window.onload = () => {
     // 调试用：按下alt+k调用以下调试函数
     const ActivatedDebug = () => {
         console.log("Debug!");
-        pieces.forEach((piece) => {
-            const damage = new Damage(DamageType.Magic, 1000, null, piece);
-            piece.damageFrame(damage);
-            setTimeout(() => {
-                piece.exitDamageFrame();
-            }, 10000);
-        });
+        setRound(38);
     };
     document.addEventListener("keydown", (event) => {
         if (event.altKey && event.key === "k") {

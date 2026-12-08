@@ -6,7 +6,7 @@ const registry = {};
  * - 如果函数名已被注册过,则使用函数名+使得新名没被注册的最小的正整数
  * @return 键名
  */
-export function registerCallback(callback, key = null) {
+export function _registerCallback(callback, key = null) {
     if (key === null) {
         key = callback.name;
     }
@@ -28,17 +28,17 @@ export function registerCallback(callback, key = null) {
  * - 如果函数名已被注册过,则使用函数名+使得新名没被注册的最小的正整数
  * @return 函数本身
  */
-export function registerAnonymous(callback, key = null) {
-    registerCallback(callback, key);
+export function _registerAnonymous(callback, key = null) {
+    _registerCallback(callback, key);
     return callback;
 }
-export function getCallback(key) {
+export function _getCallback(key) {
     return registry[key];
 }
-export function removeCallback(key) {
+export function _removeCallback(key) {
     delete registry[key];
 }
-export function getCallbackRegistryKey(callback) {
+export function _getCallbackRegistryKey(callback) {
     if (registry[callback.name]) {
         return callback.name;
     }

@@ -4,7 +4,6 @@ import { newRound, nextRound, round, setRound } from "./round.js";
 import { getPlayerFromTeam, mergePlayerFromTeam, Team } from "./team.js";
 import { deepCopy, deepMerge, notNull } from "./utils.js";
 import { DefaultMovingBehaviors, filterGrids } from "./defaultMovingBehaviors.js";
-import { getCallback, getCallbackRegistryKey } from "./callbackRegister.js";
 import { Trigger, TriggerManager } from "./trigger.js";
 import { schedules, Schedule } from "./schedule.js";
 import { StatusEffect } from "./effect.js";
@@ -100,10 +99,6 @@ export class Save extends Serializable {
                 return value.serialize();
             }
             if (typeof value === "function") {
-                let registryKey = getCallbackRegistryKey(value);
-                if (registryKey) {
-                    return "<REGISTERED FUNCTION>" + registryKey;
-                }
                 console.warn("未注册的函数：" + value.name);
                 return "<STRINGIFIED FUNCTION>" + value.toString();
             }
@@ -122,7 +117,8 @@ export class Save extends Serializable {
             if (typeof value === "string") {
                 if (value.startsWith("<REGISTERED FUNCTION>")) {
                     let key = value.substring("<REGISTERED FUNCTION>".length);
-                    return getCallback(key);
+                    // return getCallback(key);
+                    throw new Error("With deprecated callback registry.");
                 } else if (value.startsWith("<STRINGIFIED FUNCTION>")) { 
                     let code = value.substring("<STRINGIFIED FUNCTION>".length);
                     return new Function(code);

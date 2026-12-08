@@ -129,7 +129,7 @@ let PotionTickAction = class PotionTickAction extends TickActionStrategy {
             return;
         let damageAmount = (2 * this.level + 1) / 100 * limit + 40 * this.level;
         let damageObject = new Damage(DamageType.Magic, damageAmount, null, target);
-        target.damaged(damageObject);
+        damageObject.apply();
     }
 };
 PotionTickAction = __decorate([

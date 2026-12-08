@@ -10,6 +10,11 @@ import { playLifeMarkSequence } from "./lifeMarkAnimation.js";
 export let round = 0;
 export const roundMap = [Team.Red, Team.Black];
 
+export function _setRound(r: number) {
+    round = r;
+    newRound();
+}
+
 export function nextRound() {
     saveCurrent();
     round++;

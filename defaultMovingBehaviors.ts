@@ -2,7 +2,6 @@ import { Piece, PieceType } from "./piece.js";
 import { Team } from "./team.js";
 import { Position } from "./position.js";
 import { Vector2 } from "./vector.js";
-import { registerCallback } from "./callbackRegister.js";
 
 const BOARD = [0, 8, 0, 9];
 const RED_BASE = [3, 5, 0, 2];
@@ -33,15 +32,6 @@ export function initDefaultMovingBehaviors() {
         [PieceType.Guard]: DefaultMovingBehaviors.guard,
         [PieceType.Pawn]: DefaultMovingBehaviors.pawn,
     };
-
-    // 注册所有函数
-    for (let key in mapping) {
-        registerCallback(mapping[key]);
-    }
-    for (let key in mappingAttack) {
-        registerCallback(mappingAttack[key]);
-    }
-    registerCallback(DefaultMovingBehaviors.auto, "auto");
 }
 
 function GridAvailable(pos: Position, config = BOARD) {
