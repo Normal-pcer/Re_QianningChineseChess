@@ -1,1 +1,3 @@
 /.VScodeCounter
+.workbuddy/
+tools/.tmp-*/

@@ -1,0 +1,201 @@
+/**
+ * 共享的对局初始化。
+ *
+ * 多人对战（multiplayer.ts）与人机对战（ai.ts）共用这里的全部流程：
+ * 摆子、初始化棋子元素、注册触发器与初始之护、绑定棋盘点击、建立起始存档。
+ * 两个入口页面需要提供相同的棋盘结构（.html 中的棋子 id 一致）。
+ */
+
+import { Position } from "./position.js";
+import { Piece, PieceType, pieces } from "./piece.js";
+import { Team } from "./team.js";
+import { seed } from "./random.js";
+import { initDefaultMovingBehaviors } from "./defaultMovingBehaviors.js";
+import { initCardLooting } from "./cardLooting.js";
+import { AttributeModifier } from "./attributeProvider.js";
+import { StatusEffect } from "./effect.js";
+import { Damage } from "./damage.js";
+import { DamageTrigger, TriggerManager } from "./trigger.js";
+import { TypeRegistry } from "./serialize.js";
+import { saveCurrent } from "./save.js";
+import { showDefaultPiece } from "./pieceFrame.js";
+
+/**
+ * 初始化与 DOM 无关的游戏模块。
+ * 每个入口页面在加载时调用一次即可。
+ */
+export function initGameModules() {
+    seed();
+    initDefaultMovingBehaviors();
+    initCardLooting();
+}
+
+/**
+ * 触发器，用于触发御守三晖状态效果。
+ */
+@TypeRegistry.register()
+export class MasterSelfDefenseTrigger extends DamageTrigger {
+    action(damage: Damage): void {
+        // 如果「将」被攻击
+        if (damage.target?.type === PieceType.Master) {
+            /**
+             * x从0到3141.6，防御力增量从0到300%；x足够大时，防御力增量固定为300%。
+             * 前半段曲线为余弦函数，后半段曲线为直线。
+             */
+            const defenseImproveCalculation = (x: number) => {
+                return x >= 1000 * Math.PI ? 3 : -1.5 * Math.cos(x / 1000) + 1.5;
+            };
+            // x从0到3000，防御力增量次数从0到3；x足够大时，防御力增量次数固定为3。
+            const defenseLastCalculation = (x: number) => {
+                return x >= 3000 ? 3 : Math.ceil(x / 1000);
+            };
+
+            let defense = defenseImproveCalculation(damage.amount);
+            let last = defenseLastCalculation(damage.amount);
+
+            if (last === 0) return; // 伤害过低（<0.5）无需触发御守三晖
+
+            let effect = new StatusEffect(
+                "御守三晖",
+                "masterSelfDefense",
+                `防御力提升${Math.round(defense * 100)}%`,
+                [
+                    damage.target.defense
+                        .area(1)
+                        .modify(new AttributeModifier(defense, last)),
+                ],
+                Math.round(defense)
+            ).setHideLevel();
+            damage.target.pushEffects(effect);
+        }
+    }
+}
+
+/* prettier-ignore */
+export const putPieces = () => {
+    pieces.push(new Piece(Team.Red, PieceType.Master, new Position(4, 0, true), document.getElementById("red-master1")));
+    pieces.push(new Piece(Team.Red, PieceType.Guard, new Position(3, 0, true), document.getElementById("red-guard1")));
+    pieces.push(new Piece(Team.Red, PieceType.Guard, new Position(5, 0, true), document.getElementById("red-guard2")));
+    pieces.push(new Piece(Team.Red, PieceType.Elephant, new Position(2, 0, true), document.getElementById("red-elephant1")));
+    pieces.push(new Piece(Team.Red, PieceType.Elephant, new Position(6, 0, true), document.getElementById("red-elephant2")));
+    pieces.push(new Piece(Team.Red, PieceType.Horse, new Position(1, 0, true), document.getElementById("red-horse1")));
+    pieces.push(new Piece(Team.Red, PieceType.Horse, new Position(7, 0, true), document.getElementById("red-horse2")));
+    pieces.push(new Piece(Team.Red, PieceType.Chariot, new Position(0, 0, true), document.getElementById("red-chariot1")));
+    pieces.push(new Piece(Team.Red, PieceType.Chariot, new Position(8, 0, true), document.getElementById("red-chariot2")));
+    pieces.push(new Piece(Team.Red, PieceType.Gun, new Position(1, 2, true), document.getElementById("red-gun1")));
+    pieces.push(new Piece(Team.Red, PieceType.Gun, new Position(7, 2, true), document.getElementById("red-gun2")));
+    pieces.push(new Piece(Team.Red, PieceType.Pawn, new Position(0, 3, true), document.getElementById("red-pawn1")));
+    pieces.push(new Piece(Team.Red, PieceType.Pawn, new Position(2, 3, true), document.getElementById("red-pawn2")));
+    pieces.push(new Piece(Team.Red, PieceType.Pawn, new Position(4, 3, true), document.getElementById("red-pawn3")));
+    pieces.push(new Piece(Team.Red, PieceType.Pawn, new Position(6, 3, true), document.getElementById("red-pawn4")));
+    pieces.push(new Piece(Team.Red, PieceType.Pawn, new Position(8, 3, true), document.getElementById("red-pawn5")));
+
+    pieces.push(new Piece(Team.Black, PieceType.Master, new Position(4, 9, true), document.getElementById("black-master1")));
+    pieces.push(new Piece(Team.Black, PieceType.Guard, new Position(3, 9, true), document.getElementById("black-guard1")));
+    pieces.push(new Piece(Team.Black, PieceType.Guard, new Position(5, 9, true), document.getElementById("black-guard2")));
+    pieces.push(new Piece(Team.Black, PieceType.Elephant, new Position(2, 9, true), document.getElementById("black-elephant1")));
+    pieces.push(new Piece(Team.Black, PieceType.Elephant, new Position(6, 9, true), document.getElementById("black-elephant2")));
+    pieces.push(new Piece(Team.Black, PieceType.Horse, new Position(1, 9, true), document.getElementById("black-horse1")));
+    pieces.push(new Piece(Team.Black, PieceType.Horse, new Position(7, 9, true), document.getElementById("black-horse2")));
+    pieces.push(new Piece(Team.Black, PieceType.Chariot, new Position(0, 9, true), document.getElementById("black-chariot1")));
+    pieces.push(new Piece(Team.Black, PieceType.Chariot, new Position(8, 9, true), document.getElementById("black-chariot2")));
+    pieces.push(new Piece(Team.Black, PieceType.Gun, new Position(1, 7, true), document.getElementById("black-gun1")));
+    pieces.push(new Piece(Team.Black, PieceType.Gun, new Position(7, 7, true), document.getElementById("black-gun2")));
+    pieces.push(new Piece(Team.Black, PieceType.Pawn, new Position(0, 6, true), document.getElementById("black-pawn1")));
+    pieces.push(new Piece(Team.Black, PieceType.Pawn, new Position(2, 6, true), document.getElementById("black-pawn2")));
+    pieces.push(new Piece(Team.Black, PieceType.Pawn, new Position(4, 6, true), document.getElementById("black-pawn3")));
+    pieces.push(new Piece(Team.Black, PieceType.Pawn, new Position(6, 6, true), document.getElementById("black-pawn4")));
+    pieces.push(new Piece(Team.Black, PieceType.Pawn, new Position(8, 6, true), document.getElementById("black-pawn5")));
+};
+
+/**
+ * 初始化棋子：绑定 HTML 元素、点击监听器与血条。
+ * 必须在棋盘尺寸计算完成之后调用。
+ */
+export function initPieceElements() {
+    pieces.forEach((piece) => {
+        piece.init();
+    });
+}
+
+/**
+ * 注册「御守三晖」触发器。
+ */
+export function registerMasterSelfDefenseTrigger() {
+    TriggerManager.addTrigger(new MasterSelfDefenseTrigger());
+}
+
+/**
+ * 注册初始之护状态效果，用于防止开局打马。
+ * 对于所有棋子，提升 11000 点防御力，持续 3 回合。
+ */
+export function applyInitialProtection() {
+    let newDefenseModifiers: AttributeModifier<number>[] = [];
+    pieces.forEach((piece) => {
+        newDefenseModifiers.push(new AttributeModifier(11000, 3 * 2));
+        piece.defense.area(0).modify(newDefenseModifiers[newDefenseModifiers.length - 1]);
+    });
+    pieces.forEach((piece) => {
+        piece.pushEffects(
+            new StatusEffect(
+                "初始之护",
+                "initialProtection",
+                "提升11000点防御力",
+                newDefenseModifiers
+            )
+        );
+    });
+}
+
+/**
+ * 把棋盘上的点击转换为格点坐标，并交给回调处理。
+ */
+export function bindGameboardClick(handler: (position: Position) => void) {
+    let gameboard = document.getElementById("gameboard");
+    if (gameboard instanceof HTMLElement)
+        gameboard.onclick = (event) => {
+            const rect = document.getElementById("gameboard")?.offsetParent?.getBoundingClientRect();
+            if (!rect) return;
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            if (0 <= x && x <= rect.width && 0 <= y && y <= rect.height) {
+                const pos = new Position(x, y, false);
+                handler(pos);
+            }
+        };
+}
+
+export interface GameSetupOptions {
+    /**
+     * 棋盘被点击时的回调，通常是交给选子系统处理。
+     */
+    onBoardClick?: (position: Position) => void;
+}
+
+/**
+ * 建立一局新对局。
+ * 调用前应当先初始化选子系统（Selection.setCurrentSelection）。
+ */
+export function setupGame(options: GameSetupOptions = {}) {
+    putPieces(); // 放置棋子
+    Position._calculateGameboardSize();
+    if (options.onBoardClick) bindGameboardClick(options.onBoardClick);
+    initPieceElements();
+    registerMasterSelfDefenseTrigger();
+    applyInitialProtection();
+    // 第零轮开始
+    saveCurrent();
+    showDefaultPiece();
+}
+
+/**
+ * 窗口尺寸变化时重新计算棋盘大小并重绘棋子。
+ */
+export function registerResizeHandler() {
+    window.onresize = () => {
+        Position._calculateGameboardSize(); // 重新计算棋盘大小
+        pieces.forEach((piece) => {
+            piece.draw(); // 重新绘制棋子，移动到正确的位置
+        });
+    };
+}

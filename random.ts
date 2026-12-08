@@ -73,6 +73,5 @@ export function fixedRandom(...data: (string | number)[]) {
     };
     let fixedSeed = _seed + data.map(toNumber).reduce((a, b) => a + b);
     let rand = new RandomGenerator(fixedSeed).random();
-    console.log(data, "->"+rand.toString());
     return rand;
 }

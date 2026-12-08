@@ -3,6 +3,7 @@ import { showDefaultPiece } from "./pieceFrame.js";
 import { saveCurrent } from "./save.js";
 import { runAllSchedules } from "./schedule.js";
 import { getPlayerFromTeam, Team } from "./team.js";
+import { emitTurnChange } from "./turnEvents.js";
 
 export let round = 0;
 export const roundMap = [Team.Red, Team.Black];
@@ -40,6 +41,9 @@ export function newRound() {
         // 重绘棋子
         p.draw();
     });
+
+    // 通知订阅者（例如人机对战需要在 AI 回合自动行动）
+    emitTurnChange({ round, team: getCurrentTeam() });
 }
 
 export function getCurrentTeam() {

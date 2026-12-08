@@ -62,7 +62,6 @@ export function fixedRandom(...data) {
     };
     let fixedSeed = _seed + data.map(toNumber).reduce((a, b) => a + b);
     let rand = new RandomGenerator(fixedSeed).random();
-    console.log(data, "->" + rand.toString());
     return rand;
 }
 //# sourceMappingURL=random.js.map

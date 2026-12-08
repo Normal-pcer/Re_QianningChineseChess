@@ -1,7 +1,7 @@
 import { DefaultMovingBehaviors } from "./defaultMovingBehaviors.js";
 import { Position } from "./position.js";
 import { onPieceClick } from "./selection.js";
-import { stop } from "./multiplayer.js";
+import { emitGameOver } from "./turnEvents.js";
 import { defaultPieceConfigs, PieceConfig } from "./defaultPieceConfig.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
@@ -438,7 +438,8 @@ class Piece {
         this.position = new Position(-10, -10, true);
         this.dead = true;
 
-        if (this.type === PieceType.Master) stop(Team.enemy(this.team));
+        // 胜负判定交给各个入口页面处理（多人对战显示胜者，人机对战停止 AI 行动）
+        if (this.type === PieceType.Master) emitGameOver(Team.enemy(this.team));
     }
 
     /**
