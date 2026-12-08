@@ -628,11 +628,11 @@ body {
     transition: background 0.2s, transform 0.2s;
 }
 
-/* 四叶草图标：内联 SVG，避免 emoji 缺字时退化成「⋮」 */
+/* 图标：内联 SVG 竖排三点，避免 emoji 缺字时退化成别的字符 */
 .tutorial-toggle svg {
     display: block;
-    width: 1.15rem;
-    height: 1.15rem;
+    width: 1.05rem;
+    height: 1.05rem;
     flex: none;
 }
 

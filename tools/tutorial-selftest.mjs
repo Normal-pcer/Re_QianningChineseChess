@@ -215,9 +215,13 @@ check(dock().children.length === 1 && dock().children[0].className.includes("tut
 const toggleButton = dock().children[0];
 check(
     typeof toggleButton.innerHTML === "string" && toggleButton.innerHTML.includes("<svg"),
-    "入口图标是内联 SVG 四叶草"
+    "入口图标是内联 SVG"
 );
-check(!toggleButton.innerHTML.includes("\u{1F340}"), "入口不再用 emoji 当图标（缺字会退化成 ⋮）");
+check(
+    (toggleButton.innerHTML.match(/<circle/g) ?? []).length === 3,
+    "入口图标是竖排三点（三个圆点）"
+);
+check(!toggleButton.innerHTML.includes("\u{1F340}"), "入口不再用 emoji 当图标（缺字会退化成别的字符）");
 check(toggleButton.innerHTML.includes("教程"), "入口文字是「教程」");
 check(modal() !== null && document.getElementById("tutorial-dialog") !== null, "建立了教程弹窗与对话框");
 check(modalOpen(), "界面建好之后，补弹了那次首次解锁的弹窗");
