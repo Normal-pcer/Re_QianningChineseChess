@@ -274,7 +274,9 @@ function doRecall() {
             window.clearTimeout(aiTimer);
             aiTimer = null;
         }
-        Selection.setCurrentSelection(Selection.mainSelection);
+        // 局面已经整体换掉，选择器里残留的「棋子 + 可走格点」必须作废，
+        // 否则下一步点击会拿悔棋前的旧数据走一次非法移动。
+        Selection.resetMainSelection();
         clearDamageFrames();
         clearHighlights();
         showDefaultPiece();

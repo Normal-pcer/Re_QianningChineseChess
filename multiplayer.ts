@@ -54,12 +54,15 @@ window.onload = () => {
             // }
             if (text === "/recall") {
                 recall();
+                // 局面整体换掉，选择器必须回到「选棋子」的起点。
+                Selection.resetMainSelection();
             }
             if (text === "/store") {
                 storeSave();
             }
             if (text === "/load") {
                 loadSave();
+                Selection.resetMainSelection();
             }
         };
 
@@ -72,6 +75,8 @@ window.onload = () => {
     (document.getElementById("recall-button") as HTMLElement).onclick = () => {
         if (isInteractionLocked()) return;
         recall();
+        // 悔棋之后局面整体换掉，选择器要回到「选棋子」的起点，否则会拿旧数据走子。
+        Selection.resetMainSelection();
         console.log("recall");
     };
     (document.getElementById("store-button") as HTMLElement).onclick = () => {

@@ -48,12 +48,15 @@ window.onload = () => {
             // }
             if (text === "/recall") {
                 recall();
+                // 局面整体换掉，选择器必须回到「选棋子」的起点。
+                Selection.resetMainSelection();
             }
             if (text === "/store") {
                 storeSave();
             }
             if (text === "/load") {
                 loadSave();
+                Selection.resetMainSelection();
             }
         };
     // 注册按钮的点击事件（演出 / 教程期间不接受操作）
@@ -67,6 +70,8 @@ window.onload = () => {
         if (isInteractionLocked())
             return;
         recall();
+        // 悔棋之后局面整体换掉，选择器要回到「选棋子」的起点，否则会拿旧数据走子。
+        Selection.resetMainSelection();
         console.log("recall");
     };
     document.getElementById("store-button").onclick = () => {

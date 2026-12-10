@@ -428,4 +428,22 @@ export const mainSelection = new SelectionManager(new SingleSelection([], ItemTy
 })
     .oncancel(cleanMainSelection)
     .cycle();
+/**
+ * 悔棋 / 读档之后，把选择流程强制打回「请选择要移动的棋子」。
+ *
+ * 局面会被存档整体换掉，但选择器是有状态的：玩家可能已经点过棋子、正停在第二步
+ * 「请选择要移动到的位置」，里面还存着悔棋前那颗棋子和它的可走格点、攻击目标。
+ * 仅把 currentSelection 重新指回 mainSelection 并不会清掉这些残留 —— 之后随手点
+ * 一下棋盘，就会拿旧数据走一次移动，目标格可能已被别的棋子占住，回合数也跟着乱跳。
+ */
+export function resetMainSelection() {
+    // 这里不调 stop()：停住的也可能是某张卡牌的目标选择，停止会触发 oncancel 把卡牌
+    // 退回手牌，而存档已经把手牌整体还回来了，会凭空多出一张。只丢弃选择状态即可。
+    mainSelection.reset();
+    pieces.forEach((piece) => (piece.selected = false));
+    cleanMainSelection();
+    setCurrentSelection(mainSelection);
+    // 卡牌的完整描述依赖「当前选择器」，选择被丢弃后应当收起。
+    descriptionPanel.refresh();
+}
 //# sourceMappingURL=selection.js.map

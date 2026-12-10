@@ -227,6 +227,19 @@ if (page === "ai") {
     check(roundModule.round >= 2, `AI 在 ${elapsed}ms 内完成行动（回合并推进到 ${roundModule.round}）`);
     check(elementById("ai-status").textContent.length > 0, `AI 面板最终提示：${elementById("ai-status").textContent}`);
 
+    // 悔棋前先进入「位置选择模式」：点一下自己的棋子，选择器停在第二步。
+    // 悔棋会换掉整个局面，这一步残留的棋子 / 可走格点都必须作废。
+    const pawn = pieces.find((piece) => piece.team === "red" && piece.type === "pawn" && !piece.dead);
+    const staleDestination = pawn.destinations.find((position) => position.integerGrid().owner === null);
+    console.log = () => {};
+    selection.onPieceClick(pawn);
+    console.log = originalLog;
+    check(
+        selection.getCurrentSelection() === selection.mainSelection &&
+            selection.getCurrentSelection().current.type === "grid",
+        "点选棋子后主选择器进入选位置模式"
+    );
+
     // 悔棋：应当一次退回自己上一步之前（红炮回到 B2，回合回到 0）
     console.log = () => {};
     elementById("recall-button").onclick();
@@ -235,6 +248,32 @@ if (page === "ai") {
     check(
         gun.position.x === 1 && gun.position.y === 2,
         `悔棋后红炮回到 ${gun.position.toString()}（期望 B2）`
+    );
+    check(
+        selection.getCurrentSelection() === selection.mainSelection &&
+            selection.getCurrentSelection().current.type === "piece",
+        `悔棋后主选择器被重置回「选棋子」模式（当前 ${selection.getCurrentSelection()?.current?.type}）`
+    );
+    check(
+        document.querySelector("#action-bar span").innerText === "请选择要移动的棋子",
+        `悔棋后提示条重置为选棋子（实际「${document.querySelector("#action-bar span").innerText}」）`
+    );
+
+    // 悔棋前记下的那个格点已经不该再被接受：点它既不能走子，也不能推进回合。
+    const pawnBefore = { x: pawn.position.x, y: pawn.position.y };
+    console.log = () => {};
+    const staleHandled = selection.onGameboardClick(staleDestination);
+    console.log = originalLog;
+    check(
+        staleHandled === false &&
+            roundModule.round === 0 &&
+            pawn.position.x === pawnBefore.x &&
+            pawn.position.y === pawnBefore.y,
+        `悔棋后点旧格点没有执行任何移动（回合 ${roundModule.round}，棋子仍在 ${pawn.position.toString()}）`
+    );
+    check(
+        pieces.every((piece) => !piece.selected),
+        "悔棋后没有棋子残留选中状态"
     );
 } else {
     // 多人对战：抽卡应当消耗一个回合并给红方一张卡
