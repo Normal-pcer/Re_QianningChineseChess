@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "channel": "stable",
+  "generatedAt": "2026-12-14T14:15:53Z",
+  "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
+  "latest": "v2026.12.14.2209",
+  "payloads": [
+    {
+      "version": "v2026.12.14.2209",
+      "file": "payload-v2026.12.14.2209.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.14.2209.zip",
+      "bytes": 368640,
+      "sha256": "126f82539fdde4f6babbe95603c095638a14894432bf94bfc4e6d82d619c604d",
+      "unpackTo": "payload/"
+    }
+  ],
+  "notes": "首个可自动更新的载荷版本（P0+P1：便携外壳 + 本地存档垫片）",
+  "minShell": "0.1.0"
+}
