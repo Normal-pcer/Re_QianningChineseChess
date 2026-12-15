@@ -11,6 +11,7 @@ import { StatusEffect } from "./effect.js";
 import { schedule } from "./schedule.js";
 import { fixedRandom } from "./random.js";
 import { round } from "./round.js";
+import { pieces, setPiecesList, world } from "./world.js";
 import { PieceMovingStrategy, DefaultPieceMovingStrategy, PieceAttackingStrategy, DefaultPieceAttackingStrategy, PieceActionStrategy, DefaultPieceActionStrategy } from "./pieceStrategy.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 import { descriptionPanel } from "./descriptionPanel.js";
@@ -21,10 +22,16 @@ import { descriptionPanel } from "./descriptionPanel.js";
  */
 const damageFloatLimit = 0.02;
 
-export var pieces: Piece[] = [];
+export { pieces };
 
 export function modifyPieces(newList: Piece[]) {
-    pieces = newList;
+    setPiecesList(newList);
+}
+
+/** 按稳定 id 查找当前世界里的棋子。 */
+export function findPieceById(id: string | null): Piece | null {
+    if (id === null) return null;
+    return pieces.find((piece) => piece.id === id) ?? null;
 }
 
 /**
@@ -35,6 +42,11 @@ abstract class ClickListenerStrategy extends Serializable {
 }
 
 class Piece {
+    /**
+     * 棋子的稳定标识（通常沿用其 HTML 元素的 id）。
+     * 快照与触发器都用它来引用棋子，而不是互相持有对象引用。
+     */
+    id: string;
     /**
      * 棋子的阵营，为Team枚举值(team.ts)中的一个。
      * Team.Red表示红方，Team.Black表示黑方，Team.None表示无阵营（仅用于特殊棋子）。
@@ -142,6 +154,7 @@ class Piece {
         this.position = position;
         this.htmlElement = htmlElement;
         this.htmlElementId = htmlElement?.id ?? null;
+        this.id = htmlElement?.id ?? "";
 
         // 根据棋子类型获取默认初始数值
         config = config ?? defaultPieceConfigs[this.type];
@@ -196,7 +209,12 @@ class Piece {
             if (!this.htmlElement) return;
         }
         this.clickListener = new DefaultClickListenerStrategy();
-        this.htmlElement.addEventListener("click", (ev) => this.clickListener?.onClick?.(this, ev));
+        // 用 onclick 属性而不是 addEventListener：赋值会覆盖旧监听器，
+        // 而且点击时按元素 id 去当前世界里找棋子，世界整体替换后不会操作到旧棋子。
+        this.htmlElement.onclick = (ev: MouseEvent) => {
+            const live = findPieceById(this.htmlElementId) ?? this;
+            live.clickListener?.onClick?.(live, ev);
+        };
 
         // 创建血条（如果没有）
         if (!this.htmlElement.querySelector(".health-bar")) {
@@ -333,14 +351,39 @@ class Piece {
                     // 如果不进行这样的操作，原效果关联的修饰符会持续启用，导致效果实际上会叠加
 
                     if (lowerLevel.expire > higherLevel.expire) {  // 计划重新启用
-                        schedule(() => {
-                            this.pushEffects(lowerLevel);
-                        }, higherLevel.expire + 1);
+                        schedule(
+                            "reapplyEffect",
+                            { pieceId: this.id, effect: lowerLevel.toData() },
+                            higherLevel.expire + 1
+                        );
                     }
                 }
             }
         }
         this.draw();
+    }
+
+    /**
+     * 显式清理各属性乘区里已失效或已过期的修饰器。
+     * 规则层每回合调用一次；读取 result 时不再顺手改数组。
+     */
+    pruneModifiers() {
+        const providers: any[] = [
+            this.maxHealth,
+            this.attackDamage,
+            this.defense,
+            this.criticalRate,
+            this.criticalDamage,
+            this.weight,
+            this.movingDestinationsCallbackProvider,
+            this.attackingTargetsCallback,
+            this.attackActionCallbackProvider,
+        ];
+        for (const provider of providers) {
+            for (const area of provider.multiplicationAreas) {
+                area.prune();
+            }
+        }
     }
 
     /**

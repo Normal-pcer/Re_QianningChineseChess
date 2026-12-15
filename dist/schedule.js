@@ -1,30 +1,31 @@
-import * as round from "./round.js";
-export var schedules = [];
-export class Schedule {
-    time;
-    action;
-    constructor(time, action) {
-        this.time = time;
-        this.action = action;
-    }
+import { setSchedulesList, world } from "./world.js";
+export { schedules } from "./world.js";
+const handlers = new Map();
+export function registerScheduleHandler(kind, handler) {
+    handlers.set(kind, handler);
 }
-export function schedule(action, time, timeOffset = null) {
-    schedules.push(new Schedule(time + (timeOffset ? timeOffset + round.round : 0), action));
-}
-export function scheduleTimeout(action, time, timeOffset = -1) {
-    schedule(action, time, timeOffset);
+export function schedule(kind, payload, time, timeOffset = null) {
+    const dueTime = time + (timeOffset ? timeOffset + world.round : 0);
+    world.schedules.push({ time: dueTime, kind, payload });
 }
 export function runAllSchedules() {
-    // 执行所有计划
-    for (const schedule of schedules) {
-        if (schedule.time <= round.round) {
-            schedule.action();
-            //remove
-            schedules.splice(schedules.indexOf(schedule), 1);
-        }
+    const due = world.schedules.filter((entry) => entry.time <= world.round);
+    if (due.length === 0)
+        return;
+    // 先全部取出来并从计划表移除，处理器内部再追加计划也不会打乱这次遍历。
+    for (const entry of due) {
+        const index = world.schedules.indexOf(entry);
+        if (index >= 0)
+            world.schedules.splice(index, 1);
+    }
+    for (const entry of due) {
+        const handler = handlers.get(entry.kind);
+        if (!handler)
+            throw new Error(`未知的计划类型：${entry.kind}`);
+        handler(entry.payload);
     }
 }
 export function setSchedules(schedules_) {
-    schedules = schedules_;
+    setSchedulesList(schedules_);
 }
 //# sourceMappingURL=schedule.js.map

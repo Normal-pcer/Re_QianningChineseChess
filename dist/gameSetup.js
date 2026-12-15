@@ -19,7 +19,7 @@ import { initDefaultMovingBehaviors } from "./defaultMovingBehaviors.js";
 import { initCardLooting } from "./cardLooting.js";
 import { AttributeModifier } from "./attributeProvider.js";
 import { StatusEffect } from "./effect.js";
-import { DamageTrigger, TriggerManager } from "./trigger.js";
+import { DamageTrigger, TriggerManager, registerTriggerCodec } from "./trigger.js";
 import { TypeRegistry } from "./serialize.js";
 import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
@@ -71,6 +71,15 @@ MasterSelfDefenseTrigger = __decorate([
     TypeRegistry.register()
 ], MasterSelfDefenseTrigger);
 export { MasterSelfDefenseTrigger };
+registerTriggerCodec(MasterSelfDefenseTrigger, {
+    type: "masterSelfDefense",
+    encode() {
+        return { type: "masterSelfDefense" };
+    },
+    decode() {
+        return new MasterSelfDefenseTrigger();
+    },
+});
 /* prettier-ignore */
 export const putPieces = () => {
     pieces.push(new Piece(Team.Red, PieceType.Master, new Position(4, 0, true), document.getElementById("red-master1")));

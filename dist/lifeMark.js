@@ -34,10 +34,11 @@ import { giveInitialProtection } from "./initialProtection.js";
 import { pieces } from "./piece.js";
 import { Position } from "./position.js";
 import { fixedRandom } from "./random.js";
-import { DamageTrigger } from "./trigger.js";
+import { DamageTrigger, registerTriggerCodec } from "./trigger.js";
 import { TypeRegistry } from "./serialize.js";
 import { Team } from "./team.js";
 import { TUTORIAL_LIFE_MARK, unlockTutorial } from "./tutorials.js";
+import { world } from "./world.js";
 export const LIFE_MARK_ID = "lifeMark";
 /** 每枚生之印提供的防御力。 */
 const DEFENSE_PER_MARK = 200;
@@ -277,6 +278,8 @@ function revivePiece(piece, position) {
     // 复苏的棋子是「干净」的：清掉阵亡前残留的中毒、虚弱等状态。
     piece.statusEffects.forEach((effect) => effect.disable());
     piece.statusEffects = [];
+    // 连同这些效果关联的失效修饰器一起清掉，避免留下看不见却仍挂在乘区里的旧修饰器。
+    piece.pruneModifiers();
     piece.dead = false;
     piece.health = piece.maxHealth.result;
     piece.position = position;
@@ -360,8 +363,6 @@ export function settleLifeMarks() {
     return result;
 }
 /* ------------------------------ 每轮驱动 ------------------------------ */
-/** 已经处理过生之印的最后一个回合，用于避免悔棋 / 读档时重复触发。 */
-let lastTickedRound = -Infinity;
 /** 机制总开关（方便做 A/B 对比或临时关闭）。 */
 let enabled = true;
 export function setLifeMarksEnabled(value) {
@@ -394,10 +395,10 @@ export function resetLifeMarkStats() {
     lifeMarkStats.consumed = 0;
 }
 export function getLastTickedRound() {
-    return lastTickedRound;
+    return world.lastTickedRound;
 }
 export function setLastTickedRound(value) {
-    lastTickedRound = value;
+    world.lastTickedRound = value;
 }
 /**
  * 判断某个回合是否应该触发。
@@ -416,9 +417,9 @@ export function tickLifeMarks(currentRound) {
         return null;
     if (!isLifeMarkRound(currentRound))
         return null;
-    if (currentRound <= lastTickedRound)
+    if (currentRound <= world.lastTickedRound)
         return null;
-    lastTickedRound = currentRound;
+    world.lastTickedRound = currentRound;
     // 先结算上一轮积累的印记，再赋予新的印记。
     const settlement = settleLifeMarks();
     const grants = [...grantMarks(Team.Red, currentRound), ...grantMarks(Team.Black, currentRound)];
@@ -432,4 +433,13 @@ export function tickLifeMarks(currentRound) {
         unlockedTutorial,
     };
 }
+registerTriggerCodec(LifeMarkTrigger, {
+    type: "lifeMark",
+    encode() {
+        return { type: "lifeMark" };
+    },
+    decode() {
+        return new LifeMarkTrigger();
+    },
+});
 //# sourceMappingURL=lifeMark.js.map

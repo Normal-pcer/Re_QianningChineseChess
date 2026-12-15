@@ -7,10 +7,11 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var StatusEffect_1;
 import { getAttributeModifierById } from "./attributeProvider.js";
-import { round } from "./round.js";
+import { world } from "./world.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
-import { descriptionPanel } from "./descriptionPanel.js";
+import { registerScheduleHandler } from "./schedule.js";
 const ROMAN_NUMBER_LIMIT = 25; // 小于等于此数值的等级将使用罗马数字表示
 const toRomanNumber = (number) => {
     const HARD_LIMIT = 3999;
@@ -30,8 +31,28 @@ const toRomanNumber = (number) => {
  * 策略类，用于指定状态效果在每一轮进行后都需要进行的操作。
  */
 export class TickActionStrategy extends Serializable {
+    /** 序列化为纯数据（默认只记录已注册的类型名）。 */
+    serializeData() {
+        return { kind: this.__registeredType };
+    }
 }
-let StatusEffect = class StatusEffect extends Serializable {
+const tickActionFactories = new Map();
+export function registerTickActionFactory(kind, factory) {
+    tickActionFactories.set(kind, factory);
+}
+export function tickActionFromData(data) {
+    if (data === null || data === undefined)
+        throw new Error("缺少 tickAction 数据");
+    const factory = tickActionFactories.get(data.kind);
+    if (!factory)
+        throw new Error(`未知的持续动作类型：${data.kind}`);
+    return factory(data);
+}
+const levelDescriptionFactories = new Map();
+export function registerLevelDescriptionFactory(id, factory) {
+    levelDescriptionFactories.set(id, factory);
+}
+let StatusEffect = StatusEffect_1 = class StatusEffect extends Serializable {
     name = "";
     id = "";
     /** 平时展示的简化文字。 */
@@ -74,10 +95,10 @@ let StatusEffect = class StatusEffect extends Serializable {
      */
     tickAction = null;
     /**
-     * 按等级生成描述文字的函数。
+     * 按等级生成描述的策略 id（见 registerLevelDescriptionFactory）。
      * 为 null 时，描述在构造后不再改变。
      */
-    levelDescriptionFactory = null;
+    descriptionFactoryId = null;
     /**
      * 构造一个状态效果（StatusEffect）。
      *
@@ -109,7 +130,7 @@ let StatusEffect = class StatusEffect extends Serializable {
             if (expireOffset === null)
                 this.expire = expire;
             else
-                this.expire = round + expire + expireOffset;
+                this.expire = world.round + expire + expireOffset;
         }
         this.level = level;
         if (this.expire !== Infinity) {
@@ -154,7 +175,7 @@ let StatusEffect = class StatusEffect extends Serializable {
      * 获取效果是否可用。
      */
     get available() {
-        return this.enabled && round <= this.expire;
+        return this.enabled && world.round <= this.expire;
     }
     /**
      * 启用一个状态效果。
@@ -176,8 +197,6 @@ let StatusEffect = class StatusEffect extends Serializable {
         this.relatedModifiers.forEach((modifier) => {
             modifier.disable();
         });
-        // 效果被一次性消耗或被覆盖时，立即收起它的完整描述。
-        descriptionPanel.refresh();
         return this;
     }
     /**
@@ -202,11 +221,12 @@ let StatusEffect = class StatusEffect extends Serializable {
         return this;
     }
     /**
-     * 设置按等级生成描述文字的函数，并立即按当前等级刷新一次描述。
+     * 设置按等级生成描述文字的策略，并立即按当前等级刷新一次描述。
      * 用于等级会在持续期间变化的效果（例如「决意流搏」）。
      */
-    setLevelDescriptionFactory(factory) {
-        this.levelDescriptionFactory = factory;
+    setLevelDescriptionFactory(id, factory) {
+        registerLevelDescriptionFactory(id, factory);
+        this.descriptionFactoryId = id;
         this.refreshDescription();
         return this;
     }
@@ -221,9 +241,12 @@ let StatusEffect = class StatusEffect extends Serializable {
     }
     /** 按当前等级重新生成描述文字。 */
     refreshDescription() {
-        if (this.levelDescriptionFactory === null || this.level === null)
+        if (this.descriptionFactoryId === null || this.level === null)
             return;
-        const texts = this.levelDescriptionFactory(this.level);
+        const factory = levelDescriptionFactories.get(this.descriptionFactoryId);
+        if (factory === undefined)
+            return;
+        const texts = factory(this.level);
         this.description = texts.description;
         this.fullDescription = texts.fullDescription;
     }
@@ -235,19 +258,71 @@ let StatusEffect = class StatusEffect extends Serializable {
             this.tickAction.action(target);
         }
     }
+    /** 导出为纯数据快照。 */
+    toData() {
+        return {
+            name: this.name,
+            id: this.id,
+            description: this.description,
+            fullDescription: this.fullDescription,
+            level: this.level,
+            expire: this.expire_ === Infinity ? null : this.expire_,
+            enabled: this.enabled,
+            negative: this.negative,
+            showLevel: this.showLevel,
+            relatedModifierIds: this.relatedModifierIds.slice(),
+            tickAction: this.tickAction === null ? null : this.tickAction.serializeData(),
+            descriptionFactoryId: this.descriptionFactoryId,
+        };
+    }
     /**
-     * 反序列化之后的补齐。
-     * Infinity（永不过期）无法用 JSON 表示，读出来会变成 null，这里恢复回去，
-     * 否则「生之印」这类持久效果会在读档后立刻判定为过期。
+     * 从纯数据还原。不经过构造函数：不读取回合、不改写修饰器的过期时间。
+     * 相关修饰器由调用方先行还原到当前世界的修饰器表中。
+     */
+    static fromData(data) {
+        const effect = Object.create(StatusEffect_1.prototype);
+        const raw = effect;
+        raw.name = data.name;
+        raw.id = data.id;
+        raw.description = data.description;
+        raw.fullDescription = data.fullDescription;
+        raw.level = data.level;
+        raw.relatedModifierIds = data.relatedModifierIds.slice();
+        raw.expire_ = data.expire === null || data.expire === undefined ? Infinity : data.expire;
+        raw.enabled = data.enabled;
+        raw.negative = data.negative;
+        raw.showLevel = data.showLevel;
+        raw.tickAction = data.tickAction === null || data.tickAction === undefined
+            ? null
+            : tickActionFromData(data.tickAction);
+        raw.descriptionFactoryId = data.descriptionFactoryId ?? null;
+        return effect;
+    }
+    /**
+     * 旧版通用反序列化钩子保留：Infinity（永不过期）被 JSON 编成 null 时补回去。
      */
     afterRevive() {
         if (this.expire_ === null || this.expire_ === undefined)
             this.expire_ = Infinity;
     }
 };
-StatusEffect = __decorate([
+StatusEffect = StatusEffect_1 = __decorate([
     TypeRegistry.register(),
     __metadata("design:paramtypes", [String, String, String, Array, Object, Object, Object, Object])
 ], StatusEffect);
 export { StatusEffect };
+/**
+ * 计划表「重新施加低等级效果」的处理器。
+ * 原先是 pushEffects 里塞进计划表的闭包，现在只存纯数据，由这里解释执行。
+ */
+registerScheduleHandler("reapplyEffect", (payload) => {
+    const piece = world.pieces.find((item) => item.id === payload.pieceId);
+    if (!piece)
+        return;
+    const effect = StatusEffect.fromData(payload.effect);
+    if (world.round > effect.expire)
+        return;
+    effect.enable();
+    piece.pushEffects(effect);
+});
 //# sourceMappingURL=effect.js.map

@@ -1,3 +1,4 @@
+import { setWorldRound, round } from "./world.js";
 import { pieces } from "./piece.js";
 import { showDefaultPiece } from "./pieceFrame.js";
 import { saveCurrent } from "./save.js";
@@ -6,53 +7,70 @@ import { getPlayerFromTeam, Team } from "./team.js";
 import { emitTurnChange } from "./turnEvents.js";
 import { tickLifeMarks, renderLifeMarkIcons } from "./lifeMark.js";
 import { playLifeMarkSequence } from "./lifeMarkAnimation.js";
-export let round = 0;
+/** 兼容旧模块与自测：round 是 world.round 的实时绑定。 */
+export { round };
 export const roundMap = [Team.Red, Team.Black];
 export function _setRound(r) {
-    round = r;
+    setWorldRound(r);
     newRound();
 }
 export function nextRound() {
     saveCurrent();
-    round++;
+    setWorldRound(round + 1);
     newRound();
 }
 /**
- * 新的一轮次开始时，执行部分初始操作
+ * 推进一回合的规则：到期的延迟计划、生之印结算与赋予、状态效果的持续动作、
+ * 顺手清理失效修饰器。不碰任何界面。
  */
-export function newRound() {
-    console.log(`Round ${round}`);
+export function runRoundRules() {
     runAllSchedules();
-    // 「生之印」的赋予与结算。放在这里是因为悔棋 / 读档也会走 newRound()，
-    // 这样回退到触发回合时能重新算出同一份结果（tickLifeMarks 内部有防重复处理）。
-    // 规则同步算完，演出异步播放：演出期间会锁住操作，但不会阻塞逻辑。
+    // 「生之印」的赋予与结算。规则同步算完，演出异步播放：
+    // 演出期间会锁住操作，但不会阻塞逻辑。
     const lifeMarkResult = tickLifeMarks(round);
     if (lifeMarkResult !== null)
         void playLifeMarkSequence(lifeMarkResult);
-    // 展示技能卡
-    getPlayerFromTeam(getCurrentTeam()).showActionCards();
-    getPlayerFromTeam(Team.enemy(getCurrentTeam())).showActionCards(false);
-    // 轮次提示
-    let round_tip = document.querySelector("#round-tip > span");
-    round_tip.innerText = getCurrentTeam();
-    // 展示默认棋子
-    showDefaultPiece();
     pieces.forEach((p) => {
         // 执行状态效果持续动作
         p.statusEffects.forEach((eff) => {
             eff.runContinuedAction(p);
         });
+        // 显式清理已失效 / 过期的修饰器（读取数值不再有副作用）
+        p.pruneModifiers();
+    });
+}
+/**
+ * 按当前世界状态整体刷新界面：手牌、回合提示、棋子、生之印图标与阵亡显隐。
+ * 只读状态、不推进规则，因此悔棋 / 读档后可以安全调用。
+ */
+export function renderWorld() {
+    // 展示技能卡
+    getPlayerFromTeam(getCurrentTeam()).showActionCards();
+    getPlayerFromTeam(Team.enemy(getCurrentTeam())).showActionCards(false);
+    // 轮次提示
+    const roundTip = document.querySelector("#round-tip > span");
+    if (roundTip !== null)
+        roundTip.innerText = getCurrentTeam();
+    // 展示默认棋子
+    showDefaultPiece();
+    pieces.forEach((p) => {
         // 重绘棋子
         p.draw();
-        // 印记图标挂在棋子元素上，不是数据的一部分：
-        // 悔棋 / 读档只把状态搬回来，不会碰 DOM，所以每轮开始时按数据再对一次。
-        // 阵亡棋子 draw() 会直接 return，谁也不会把它藏起来——「悔掉一次复苏」
-        // 之后棋子必须从棋盘上消失，这里一并补上。
+        // 印记图标挂在棋子元素上，不是数据的一部分：按当前数据整体重画一次。
         renderLifeMarkIcons(p);
+        // 阵亡棋子 draw() 会直接 return，这里统一把它从棋盘上藏起来。
         if (p.dead && p.htmlElement) {
             p.htmlElement.style.display = "none";
         }
     });
+}
+/**
+ * 新的一轮次开始：先算规则，再整体渲染，最后通知订阅者（例如 AI 自动行动）。
+ */
+export function newRound() {
+    console.log(`Round ${round}`);
+    runRoundRules();
+    renderWorld();
     // 通知订阅者（例如人机对战需要在 AI 回合自动行动）
     emitTurnChange({ round, team: getCurrentTeam() });
 }
@@ -60,6 +78,6 @@ export function getCurrentTeam() {
     return roundMap[round % 2];
 }
 export function setRound(r) {
-    round = r;
+    setWorldRound(r);
 }
 //# sourceMappingURL=round.js.map

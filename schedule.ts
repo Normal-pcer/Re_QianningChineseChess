@@ -1,36 +1,50 @@
-import * as round from "./round.js";
+import { setSchedulesList, world } from "./world.js";
 
-export var schedules: Schedule[] = [];
+export { schedules } from "./world.js";
 
-export class Schedule {
+/**
+ * 延迟计划记录。
+ * 只保存纯数据（时间 + 处理器 kind + payload），不再保存捕获了棋子和修饰器的闭包，
+ * 这样才能原样进快照，悔棋 / 读档后也不会残留上一局的回调。
+ */
+export interface ScheduleRecord {
     time: number;
-    action: () => void;
-
-    constructor(time: number, action: () => void) {
-        this.time = time;
-        this.action = action;
-    }
+    kind: string;
+    payload: any;
 }
 
-export function schedule(action: () => void, time: number, timeOffset: number | null = null) {
-    schedules.push(new Schedule(time + (timeOffset ? timeOffset + round.round : 0), action));
+const handlers = new Map<string, (payload: any) => void>();
+
+export function registerScheduleHandler(kind: string, handler: (payload: any) => void) {
+    handlers.set(kind, handler);
 }
 
-export function scheduleTimeout(action: () => void, time: number, timeOffset: number | null = -1) {
-    schedule(action, time, timeOffset);
+export function schedule(
+    kind: string,
+    payload: any,
+    time: number,
+    timeOffset: number | null = null
+) {
+    const dueTime = time + (timeOffset ? timeOffset + world.round : 0);
+    world.schedules.push({ time: dueTime, kind, payload });
 }
 
 export function runAllSchedules() {
-    // 执行所有计划
-    for (const schedule of schedules) {
-        if (schedule.time <= round.round) {
-            schedule.action();
-            //remove
-            schedules.splice(schedules.indexOf(schedule), 1);
-        }
+    const due = world.schedules.filter((entry) => entry.time <= world.round);
+    if (due.length === 0) return;
+
+    // 先全部取出来并从计划表移除，处理器内部再追加计划也不会打乱这次遍历。
+    for (const entry of due) {
+        const index = world.schedules.indexOf(entry);
+        if (index >= 0) world.schedules.splice(index, 1);
+    }
+    for (const entry of due) {
+        const handler = handlers.get(entry.kind);
+        if (!handler) throw new Error(`未知的计划类型：${entry.kind}`);
+        handler(entry.payload);
     }
 }
 
-export function setSchedules(schedules_: Schedule[]) {
-    schedules = schedules_;
+export function setSchedules(schedules_: ScheduleRecord[]) {
+    setSchedulesList(schedules_);
 }

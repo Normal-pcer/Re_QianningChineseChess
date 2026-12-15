@@ -7,9 +7,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-import { round } from "./round.js";
+import { world } from "./world.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
-let attributeModifierId = 0;
+import { decodeExpire, decodeValue, encodeExpire, encodeValue } from "./snapshotValue.js";
 class MergeStrategy extends Serializable {
 }
 let PlusMergeStategy = class PlusMergeStategy extends MergeStrategy {
@@ -28,7 +28,6 @@ let OverrideMergeStategy = class OverrideMergeStategy extends MergeStrategy {
 OverrideMergeStategy = __decorate([
     TypeRegistry.register()
 ], OverrideMergeStategy);
-export const modifiers = {};
 export class AttributeProvider {
     multiplicationAreas;
     constructor(base) {
@@ -43,7 +42,7 @@ export class AttributeProvider {
     }
 }
 /**
- * 属性提供器
+ * 数值属性提供器。
  * 如果 T 不是数字，则只有首个乘区会生效
  */
 export class NumberAttributeProvider extends AttributeProvider {
@@ -82,7 +81,7 @@ export class NumberAttributeProvider extends AttributeProvider {
             return `${base} - ${-improve} = ${total}`;
     }
 }
-class MultiplicationArea {
+export class MultiplicationArea {
     base;
     modifiers = [];
     description = "";
@@ -101,24 +100,32 @@ class MultiplicationArea {
         }
         return this;
     }
+    /**
+     * 计算乘区结果。这是一个纯读取操作：不会删除数组里的修饰器。
+     * 失效或过期的修饰器直接跳过；真正的清理交给 prune()。
+     */
     get result() {
         let result = this.base;
-        // 遍历副本：数组里可能同时存在已失效的修饰器，而下面会把它 splice 掉。
-        // 直接对 this.modifiers 做 for...of 会因此打乱索引，漏算紧随其后的那一个修饰器。
-        for (let modifier of this.modifiers.slice()) {
-            if (!modifier.enabled) {
-                if (modifier.clearOnDisable)
-                    this.modifiers.splice(this.modifiers.indexOf(modifier), 1);
-            }
-            else if (modifier.expire < round) {
-                if (modifier.clearOnExpire)
-                    this.modifiers.splice(this.modifiers.indexOf(modifier), 1);
-            }
-            else {
-                result = modifier.operation.merge(result, modifier.amount);
-            }
+        for (const modifier of this.modifiers) {
+            if (!modifier.enabled)
+                continue;
+            if (modifier.expire < world.round)
+                continue;
+            result = modifier.operation.merge(result, modifier.amount);
         }
         return result;
+    }
+    /**
+     * 清理已失效或已过期的修饰器。由规则层的显式清理阶段调用。
+     */
+    prune() {
+        this.modifiers = this.modifiers.filter((modifier) => {
+            if (!modifier.enabled)
+                return !modifier.clearOnDisable;
+            if (modifier.expire < world.round)
+                return !modifier.clearOnExpire;
+            return true;
+        });
     }
 }
 let AttributeModifier = class AttributeModifier extends Serializable {
@@ -128,7 +135,7 @@ let AttributeModifier = class AttributeModifier extends Serializable {
     enabled = true;
     clearOnExpire = true;
     clearOnDisable = true;
-    id;
+    id = 0;
     /**
      * 如果operation为null，则会应用如下默认操作：
      * 1. 如果T是数字，则使用加法
@@ -155,32 +162,21 @@ let AttributeModifier = class AttributeModifier extends Serializable {
         if (expireOffset === null)
             this.expire = expire;
         else
-            this.expire = round + expire + expireOffset;
+            this.expire = world.round + expire + expireOffset;
         this.clearOnExpire = clearOnExpire;
         this.clearOnDisable = clearOnDisable;
-        if (amount === undefined) {
-            // 反序列化时用来占位的无参构造：真正的内容随后会被逐字段覆盖，
-            // 这里不要占用全局 id，否则会在注册表里留下一堆空壳。
-            this.id = -1;
-            return;
-        }
-        while (modifiers[attributeModifierId] !== undefined) {
-            attributeModifierId++;
-        }
-        this.id = attributeModifierId;
-        modifiers[attributeModifierId] = this;
-        attributeModifierId++;
+        this.enabled = true;
+        registerAttributeModifier(this);
     }
     /**
-     * 反序列化之后把自身登记回全局表。
-     * StatusEffect 通过 relatedModifierIds 查表拿修饰器，所以这一步是必须的。
+     * 旧版通用反序列化钩子保留作兼容；新快照路径走 modifierFromData，
+     * 不经过构造函数，也不会改写全局表以外的状态。
      */
     afterRevive() {
-        // Infinity 无法用 JSON 表示，序列化后会变成 null；恢复成「永不过期」。
         if (this.expire === null || this.expire === undefined)
             this.expire = Infinity;
         if (this.id >= 0)
-            modifiers[this.id] = this;
+            world.modifiers[this.id] = this;
     }
     enable() {
         this.enabled = true;
@@ -194,7 +190,62 @@ AttributeModifier = __decorate([
     __metadata("design:paramtypes", [Object, Number, Object, Object, Boolean, Boolean, Boolean])
 ], AttributeModifier);
 export { AttributeModifier };
+/** 把修饰器登记进当前世界的修饰器表，并分配稳定 id。 */
+export function registerAttributeModifier(modifier) {
+    let id = world.nextModifierId;
+    while (world.modifiers[id] !== undefined)
+        id++;
+    modifier.id = id;
+    world.modifiers[id] = modifier;
+    world.nextModifierId = id + 1;
+    return modifier;
+}
 export function getAttributeModifierById(id) {
-    return modifiers[id];
+    return world.modifiers[id];
+}
+export function modifierToData(modifier) {
+    return {
+        id: modifier.id,
+        amount: encodeValue(modifier.amount),
+        expire: encodeExpire(modifier.expire),
+        operation: encodeValue(modifier.operation),
+        enabled: modifier.enabled,
+        clearOnExpire: modifier.clearOnExpire,
+        clearOnDisable: modifier.clearOnDisable,
+    };
+}
+/** 直接构造空壳再逐字段赋值，不触发构造函数的登记与过期时间推算。 */
+export function modifierFromData(data) {
+    const modifier = Object.create(AttributeModifier.prototype);
+    modifier.id = data.id;
+    modifier.amount = decodeValue(data.amount);
+    modifier.expire = decodeExpire(data.expire);
+    modifier.operation = decodeValue(data.operation);
+    modifier.enabled = data.enabled;
+    modifier.clearOnExpire = data.clearOnExpire;
+    modifier.clearOnDisable = data.clearOnDisable;
+    return modifier;
+}
+export function providerToData(provider) {
+    return {
+        areas: provider.multiplicationAreas.map((area) => ({
+            base: encodeValue(area.base),
+            description: area.description,
+            modifiers: area.modifiers.map((modifier) => modifier.id),
+        })),
+    };
+}
+function areasFromData(data, lookup) {
+    return data.areas.map((area) => new MultiplicationArea(decodeValue(area.base), area.description, area.modifiers.map((id) => lookup(id))));
+}
+export function numberProviderFromData(data, lookup) {
+    const provider = Object.create(NumberAttributeProvider.prototype);
+    provider.multiplicationAreas = areasFromData(data, lookup);
+    return provider;
+}
+export function callbackProviderFromData(data, lookup) {
+    const provider = Object.create(AttributeProvider.prototype);
+    provider.multiplicationAreas = areasFromData(data, lookup);
+    return provider;
 }
 //# sourceMappingURL=attributeProvider.js.map

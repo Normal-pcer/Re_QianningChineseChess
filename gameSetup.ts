@@ -15,7 +15,7 @@ import { initCardLooting } from "./cardLooting.js";
 import { AttributeModifier } from "./attributeProvider.js";
 import { StatusEffect } from "./effect.js";
 import { Damage } from "./damage.js";
-import { DamageTrigger, TriggerManager } from "./trigger.js";
+import { DamageTrigger, TriggerManager, registerTriggerCodec } from "./trigger.js";
 import { TypeRegistry } from "./serialize.js";
 import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
@@ -75,6 +75,16 @@ export class MasterSelfDefenseTrigger extends DamageTrigger {
         }
     }
 }
+
+registerTriggerCodec(MasterSelfDefenseTrigger, {
+    type: "masterSelfDefense",
+    encode() {
+        return { type: "masterSelfDefense" };
+    },
+    decode() {
+        return new MasterSelfDefenseTrigger();
+    },
+});
 
 /* prettier-ignore */
 export const putPieces = () => {

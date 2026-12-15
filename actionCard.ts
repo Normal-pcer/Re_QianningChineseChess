@@ -25,7 +25,7 @@ import {
     SingleSelection,
 } from "./selection.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
-import { TriggerManager, DamageTrigger, Trigger } from "./trigger.js";
+import { TriggerManager, DamageTrigger, Trigger, registerTriggerCodec } from "./trigger.js";
 import { Vector2 } from "./vector.js";
 
 /**
@@ -145,14 +145,13 @@ class HighGunAttackingStrategy extends PieceAttackingStrategy {
     }
 }
 
-// ? 为什么要这么实现
 @TypeRegistry.register()
 export class HighGunActionCardEndTrigger extends DamageTrigger {
-    constructor(public pieceElement: HTMLElement | null, public effect: StatusEffect) {
+    constructor(public piece: Piece | null, public effect: StatusEffect | null) {
         super();
     }
     action(damage: Damage): void {
-        if (damage.source?.htmlElement === this.pieceElement && this.pieceElement !== null) {
+        if (this.piece !== null && damage.source === this.piece && this.effect !== null) {
             this.effect.disable();
         }
     }
@@ -184,8 +183,7 @@ export class HighGunActionCard extends SelectorActionCard {
         );
         piece.pushEffects(effect);
 
-        let pieceElement = piece.htmlElement;
-        TriggerManager.addTrigger(new HighGunActionCardEndTrigger(pieceElement, effect));
+        TriggerManager.addTrigger(new HighGunActionCardEndTrigger(piece, effect));
     }
 }
 
@@ -388,14 +386,20 @@ const DETERMINED_RESISTANCE_STEP = 0.33;
 export class DeterminedResistanceTrigger extends DamageTrigger {
     constructor(
         public piece: Piece | null,
-        public effect: StatusEffect,
-        public modifier: AttributeModifier<number>
+        public effect: StatusEffect | null,
+        public modifier: AttributeModifier<number> | null
     ) {
         super();
     }
 
     action(damage: Damage): void {
-        if (this.piece === null || !this.effect.available) return;
+        if (
+            this.piece === null ||
+            this.effect === null ||
+            this.modifier === null ||
+            !this.effect.available
+        )
+            return;
         // 范围伤害使用虚拟棋子作为 source，这里统一取实际攻击者。
         const origin = damage.origin ?? damage.source;
         if (origin !== this.piece) return;
@@ -447,7 +451,7 @@ export class DeterminedResistanceActionCard extends SelectorActionCard {
             "暴击率提升 20%",
             [modifier],
             1
-        ).setLevelDescriptionFactory((level) => ({
+        ).setLevelDescriptionFactory(DETERMINED_RESISTANCE_ID, (level) => ({
             description: `暴击率提升 ${20 + 33 * (level - 1)}%`,
             fullDescription:
                 `暴击率提升 ${20 + 33 * (level - 1)}%；持续时间内，每造成一次非暴击伤害，` +
@@ -513,11 +517,11 @@ class AreaGunActionStrategy extends PieceActionStrategy {
 
 @TypeRegistry.register()
 class AreaGunActionCardEndTrigger extends DamageTrigger {
-    constructor(public piece: Piece | null, public effect: StatusEffect) {
+    constructor(public piece: Piece | null, public effect: StatusEffect | null) {
         super();
     }
     action(damage: Damage): void {
-        if (damage.source === this.piece) {
+        if (this.piece !== null && damage.source === this.piece && this.effect !== null) {
             this.effect.disable(); // 禁用效果
         }
     }
@@ -539,3 +543,99 @@ export class AreaGunActionCard extends SelectorActionCard {
         );
     }
 }
+
+
+/* ------------------------------ 卡牌注册表与触发器编解码 ------------------------------ */
+
+const actionCardRegistry = new Map<string, new () => ActionCard>();
+
+export function registerActionCardType(ctor: new () => ActionCard, id: string) {
+    actionCardRegistry.set(id, ctor);
+}
+
+export function createActionCard(id: string): ActionCard {
+    const Ctor = actionCardRegistry.get(id);
+    if (!Ctor) throw new Error(`未知的卡牌 id：${id}`);
+    return new Ctor();
+}
+
+const ACTION_CARD_TYPES: Array<[new () => ActionCard, string]> = [
+    [TestActionCard, "test"],
+    [StrengthPotionActionCard, "streangthPotion"],
+    [HighGunActionCard, "highGun"],
+    [LimitlessHorseActionCard, "limitlessHorse"],
+    [WeaknessPotionActionCard, "weaknessPotion"],
+    [InstantHealthPotionActionCard, "instantHealthPotion"],
+    [RegenerationPotionActionCard, "regenerationPotion"],
+    [PotionPotionActionCard, "potionPotion"],
+    [PotionPotionEnhancedActionCard, "potionPotionEnhanced"],
+    [StrengthPotionEnhancedActionCard, "strengthPotionEnhanced"],
+    [StrengthPotionExtendedActionCard, "strengthPotionExtended"],
+    [SuperLaughingActionCard, "superLaughing"],
+    [WithBellAndTripodActionCard, "withBellAndTripod"],
+    [DeterminedResistanceActionCard, "determinedResistance"],
+    [AreaGunActionCard, "areaGun"],
+];
+for (const [ctor, id] of ACTION_CARD_TYPES) registerActionCardType(ctor, id);
+
+registerTriggerCodec(HighGunActionCardEndTrigger, {
+    type: "highGunEnd",
+    encode(trigger: HighGunActionCardEndTrigger) {
+        return {
+            type: "highGunEnd",
+            pieceId: trigger.piece?.id ?? null,
+            effectId: trigger.effect?.id ?? null,
+        };
+    },
+    decode(data, context) {
+        const piece = context.getPiece(data.pieceId);
+        if (data.pieceId !== null && piece === null) {
+            throw new Error(`高射炮结束触发器引用了不存在的棋子 ${data.pieceId}`);
+        }
+        const effect = context.getEffect(data.pieceId, data.effectId ?? null);
+        return new HighGunActionCardEndTrigger(piece, effect);
+    },
+});
+
+registerTriggerCodec(AreaGunActionCardEndTrigger, {
+    type: "areaGunEnd",
+    encode(trigger: AreaGunActionCardEndTrigger) {
+        return {
+            type: "areaGunEnd",
+            pieceId: trigger.piece?.id ?? null,
+            effectId: trigger.effect?.id ?? null,
+        };
+    },
+    decode(data, context) {
+        const piece = context.getPiece(data.pieceId);
+        if (data.pieceId !== null && piece === null) {
+            throw new Error(`威震四方结束触发器引用了不存在的棋子 ${data.pieceId}`);
+        }
+        const effect = context.getEffect(data.pieceId, data.effectId ?? null);
+        return new AreaGunActionCardEndTrigger(piece, effect);
+    },
+});
+
+registerTriggerCodec(DeterminedResistanceTrigger, {
+    type: "determinedResistance",
+    encode(trigger: DeterminedResistanceTrigger) {
+        return {
+            type: "determinedResistance",
+            pieceId: trigger.piece?.id ?? null,
+            effectId: trigger.effect?.id ?? null,
+            modifierId: trigger.modifier?.id ?? null,
+        };
+    },
+    decode(data, context) {
+        const piece = context.getPiece(data.pieceId);
+        if (data.pieceId !== null && piece === null) {
+            throw new Error(`决意流搏触发器引用了不存在的棋子 ${data.pieceId}`);
+        }
+        const effect = context.getEffect(data.pieceId, data.effectId ?? null);
+        const modifier = data.modifierId === null ? null : context.getModifier(data.modifierId);
+        if (data.modifierId !== null && modifier === null) {
+            throw new Error(`决意流搏触发器引用了不存在的修饰器 ${data.modifierId}`);
+        }
+        return new DeterminedResistanceTrigger(piece, effect, modifier as AttributeModifier<number> | null);
+    },
+});

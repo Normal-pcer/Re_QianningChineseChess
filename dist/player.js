@@ -1,6 +1,7 @@
 import { descriptionPanel } from "./descriptionPanel.js";
 import { isInteractionLocked } from "./interactionLock.js";
 import { getCurrentSelection, mainSelection } from "./selection.js";
+import { onWorldRestored } from "./world.js";
 /** 当前被选中（抬起）的卡牌元素。全局同时只允许选中一张。 */
 let selectedCardElement = null;
 /** 只有显式提供完整描述的卡牌才展示额外文本框。 */
@@ -108,4 +109,6 @@ export class Player {
         }
     }
 }
+// 世界被整体还原时，收起上一局残留的卡牌选中状态与完整描述。
+onWorldRestored(() => clearSelectedCard());
 //# sourceMappingURL=player.js.map
