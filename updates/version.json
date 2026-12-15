@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-14T14:35:05Z",
+  "generatedAt": "2026-12-15T14:43:56Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.14.2235",
+  "latest": "v2026.12.15.2243",
   "payloads": [
+    {
+      "version": "v2026.12.15.2243",
+      "file": "payload-v2026.12.15.2243.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.15.2243.zip",
+      "bytes": 129648,
+      "sha256": "7c672132cfb83e1ef7b29800fcc00d05e9ab3a8f239484cc58acf995673ebea4",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.14.2235",
       "file": "payload-v2026.12.14.2235.zip",
@@ -22,6 +30,6 @@
       "unpackTo": "payload/"
     }
   ],
-  "notes": "载荷 v2026.12.14.2235（42 个 js + 5 个静态文件）",
+  "notes": "存档/悔棋重构：World 状态根与纯数据快照，修复错位卡与幽灵修饰器",
   "minShell": "0.1.0"
 }
