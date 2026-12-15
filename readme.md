@@ -434,6 +434,47 @@ python server.py
 
 VS Code 调试配置（`.vscode/launch.json`）支持在 Edge 或 Chrome 中启动调试，编译作为前置任务自动执行。
 
+### 便携包（脱机游玩）
+
+```bash
+npm run build:portable     # 等价于 shell\build.cmd
+# 产物：build\QianningChess\  和  build\QianningChess-<版本>.zip
+```
+
+产物是一个可以整体拷来拷去的目录，目标机不需要任何运行时：
+
+```
+QianningChess\
+  play.exe                  # 自包含单文件：本地 HTTP 服务 + 存档转接 + 更新器
+  config.ini                # port / browser / update / proxy，可手改
+  payload\current.txt       # 当前版本指针（切版本 = 改这一行）
+  payload\<版本>\           # 网页载荷（html + css + png + dist）
+  saves\kv\save.txt         # 存档：就是原本 localStorage 里的那个字符串
+  cache\                    # 日志、浏览器 profile、下载暂存
+```
+
+- 把整个目录拷到硬盘（例如 `D:\QianningChess`）再双击 `play.exe`；**不能只拷 exe**，页面在 `payload` 里。
+- 页面用 `type="module"`，`file://` 下会被 CORS 拦死，所以必须由 exe 起本地服务（`127.0.0.1`，端口被占就往后顺延）。
+- 存档不依赖浏览器的 localStorage：`play.exe` 注入 `shell/kv-shim.js` 接管读写，落盘到 `saves\kv\`。换浏览器、清站点数据、重启还原都不会丢。
+- `npm run test:shim` 跑垫片自测（同步读、防抖写、写失败不抛错）。
+- 黑色窗口就是服务本体，关掉它 = 退出游戏。
+
+### 自动更新载荷
+
+`build:portable` 会顺带产出 `build\feed\updates\`（`version.json` + 一个约 120 KB 的 `.zip`），
+把它推到 GitHub Pages 的 `updates/` 目录即可：`https://normal-pcer.github.io/Re_QianningChineseChess/updates/`。
+
+```bash
+npm run build:portable     # 同时生成 package zip 与 feed
+```
+
+- **只更新网页载荷，不更新 exe**。exe 50 MB 且要自替换权限，仍然手动换；载荷 120 KB，走网络。
+- 启动时后台查清单（`GET version.json`），有新版就下载 → 校验 SHA-256 → 解压到 `payload\<版本>\` → 切 `current.txt`。**下次启动生效**，不打断当前对局。
+- 网络差也能活：断点续传（HTTP Range）、45 秒无字节才判卡顿、最多重试 5 次。实测在 1–5 KB/s 的代理后仍能更新成功。
+- 新版本连续两次启动都没等到页面 `boot-ok`，自动把指针退回上一版（`payload\` 里保留旧版本目录）。
+- `config.ini` 里 `update=off` 关掉；`update=<URL>` 换镜像；`proxy=...` 给需要代理的网络。
+- `play.exe --update-now` 同步更新一次并退出，适合"有网但不想开游戏"的时段（可挂到启动项或手动跑）。
+
 ### 无头自测
 
 `tools/` 下有几个不需要浏览器的自测脚本，它们会把 `dist/` 复制到临时目录并补一个极简 DOM：

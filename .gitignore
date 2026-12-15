@@ -1,3 +1,9 @@
 /.VScodeCounter
 .workbuddy/
-tools/.tmp-*/
+/tools/.tmp-*/
+
+# 便携包装的中间产物
+/build/
+/shell/bin/
+/shell/obj/
+build-version.txt
