@@ -496,36 +496,31 @@ internal static class Program
     private static void OpenBrowser(int port)
     {
         var url = $"http://127.0.0.1:{port}/";
-        var profile = Path.Combine(_cacheDir, "browser");
-        var candidates = new List<string>();
 
-        if (_cfg.BrowserPath.Length > 0) candidates.Add(_cfg.BrowserPath);
-        var x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var x64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        candidates.Add(Path.Combine(x86, "Microsoft", "Edge", "Application", "msedge.exe"));
-        candidates.Add(Path.Combine(x64, "Microsoft", "Edge", "Application", "msedge.exe"));
-        candidates.Add(Path.Combine(x64, "Google", "Chrome", "Application", "chrome.exe"));
-        candidates.Add(Path.Combine(x86, "Google", "Chrome", "Application", "chrome.exe"));
-
-        foreach (var exe in candidates)
+        // 一律普通浏览器窗口打开：默认浏览器直接用系统外壳打开链接；
+        // config.ini 指定了 browser=<exe 路径> 就用那个浏览器开工（不传 --app / --user-data-dir，
+        // 所以 Firefox、国产壳等任何现代浏览器都适用）。
+        if (_cfg.BrowserPath.Length > 0)
         {
-            if (!File.Exists(exe)) continue;
-            try
+            var exe = _cfg.BrowserPath;
+            if (File.Exists(exe))
             {
-                Directory.CreateDirectory(profile);
-                var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
-                psi.ArgumentList.Add("--app=" + url);
-                psi.ArgumentList.Add("--user-data-dir=" + profile);
-                psi.ArgumentList.Add("--window-size=1240,900");
-                psi.ArgumentList.Add("--no-first-run");
-                psi.ArgumentList.Add("--no-default-browser-check");
-                Process.Start(psi);
-                Log("已启动 " + Path.GetFileName(exe) + "（app 模式，profile 在 cache\\browser）");
-                return;
+                try
+                {
+                    var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
+                    psi.ArgumentList.Add(url);
+                    Process.Start(psi);
+                    Log("已用 " + Path.GetFileName(exe) + " 打开 " + url);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Log("启动 " + exe + " 失败：" + ex.Message);
+                }
             }
-            catch (Exception ex)
+            else
             {
-                Log("启动 " + exe + " 失败：" + ex.Message);
+                Log("config.ini 里的 browser=" + exe + " 不存在，改用默认浏览器");
             }
         }
 

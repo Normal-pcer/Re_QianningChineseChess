@@ -43,7 +43,7 @@ internal sealed class Config
                         break;
                     case "browser":
                         if (value.Equals("none", StringComparison.OrdinalIgnoreCase)) config.OpenBrowser = false;
-                        else if (value.Length > 0) config.BrowserPath = value;
+                        else if (value.Length > 0) config.BrowserPath = value.Trim('"');
                         break;
                     case "update":
                         if (value.Equals("off", StringComparison.OrdinalIgnoreCase)

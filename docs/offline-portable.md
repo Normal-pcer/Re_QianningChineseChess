@@ -492,3 +492,39 @@ cd /tmp/qn-feed && git add -A updates && git commit -m "feat(updates): 载荷 <�
 ```
 
 Pages 构建约 **60–90 秒**后生效（实测：push 后 25 秒仍是旧清单，85 秒后新清单 + 新包都 200）。
+
+---
+
+## 12. 兼容性：老 Win10、没有新版 Edge、用自己的浏览器
+
+### 12.1 外壳本身能跑
+
+`play.exe` 自包含 `.NET 10` 运行时，官方支持 **Windows 10 1607 / 1809 / 21H2 及以上 x64**。所以“没有新版 Edge 的老 Win10”不影响外壳启动；限制只来自浏览器。
+
+### 12.2 浏览器是唯一门槛
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| 模块脚本 | `type="module"` | IE11 / Edge Legacy(EdgeHTML) 不支持或语法过旧 |
+| 现代语法 | Chromium **94+** / Firefox **93+** | 载荷用了 `??=`、`??`、`?.`，另有 `static {}`（`dist/actionCard.js`） |
+| 推荐 | Chrome / 新版 Edge / 360极速 / QQ浏览器最新版 | 国产 Chromium 壳通常也能跑 |
+
+老 Win10 的默认浏览器若是 IE11 或 Edge Legacy → 注入层与页面脚本跑不起来，**不能直接玩**。
+
+### 12.3 用自己的浏览器（当前实现）
+
+`OpenBrowser()` 已改为**普通浏览器窗口**打开，不再用 `--app` / `--user-data-dir`：
+
+1. **不写 `browser=`** → 用系统默认浏览器普通窗口打开 `http://127.0.0.1:<端口>/`。
+2. **写 `browser=<完整路径>`** → 用指定浏览器普通窗口打开（只传 URL 一个参数，Chromium/Firefox/国产壳都适用）；路径不存在时记日志并退回默认浏览器。
+3. **写 `browser=none`** → exe 不开浏览器，自己用任意浏览器手动访问黑窗/`cache\shell.log` 里的地址。
+
+存档、垫片、更新都在 exe 一侧，与浏览器无关；不再有 `cache\browser` 独立 profile。
+
+### 12.4 老 Win10 注意事项
+
+老 Win10 的系统默认浏览器可能是 IE11 / Edge Legacy → 普通窗口打开也会白屏。**老机器上务必写 `browser=你家现代浏览器的 exe 路径`（或 `browser=none` 手动开）。**
+
+### 12.5 完全没有现代浏览器时
+
+把便携 Chromium（如 Chrome for Testing / ungoogled chromium）放 U 盘 `browser\`，`config.ini` 指 `browser=D:/.../browser/chrome.exe`。约 150–250 MB，在 400 MB 额度内，且不依赖目标机安装。

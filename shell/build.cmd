@@ -40,8 +40,8 @@ rem redirect first: "echo <ver>>file" would be parsed as redirection of handle N
 (
 echo # port: preferred port on 127.0.0.1; falls forward if busy
 echo port=1919
-echo # browser: full path to a chromium browser, or "none" to skip launching
-echo # browser=none
+echo # browser: default = system default browser, normal window.
+echo #         full path picks a specific browser; "none" opens nothing.
 echo # update: auto by default. "off" disables the background check;
 echo #         a full URL replaces the update source, e.g. a mirror.
 echo # update=off
