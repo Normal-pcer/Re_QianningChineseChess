@@ -1,60 +1,44 @@
-import {
-    ActionCard,
-    HighGunActionCard,
-    LimitlessHorseActionCard,
-    RegenerationPotionActionCard,
-    StrengthPotionActionCard,
-    WeaknessPotionActionCard,
-    InstantHealthPotionActionCard,
-    StrengthPotionEnhancedActionCard,
-    StrengthPotionExtendedActionCard,
-    SuperLaughingActionCard,
-    WithBellAndTripodActionCard,
-    DeterminedResistanceActionCard,
-    AreaGunActionCard,
-    PotionPotionActionCard,
-    PotionPotionEnhancedActionCard,
-} from "./actionCard.js";
+import { ActionCard, createActionCard } from "./actionCard.js";
 import { Player } from "./player.js";
 import { fixedRandom } from "./random.js";
 import { getCurrentTeam, nextRound, round } from "./round.js";
 import { getCurrentSelection, mainSelection } from "./selection.js";
 import { getPlayerFromTeam } from "./team.js";
-import { deepCopy } from "./utils.js";
+import { DESECRATION_CARD_ID, DEVOUR_CARD_ID } from "./specialCardIds.js";
 
 const playerCardCountLimit = 6;
 
-class poolItem {
-    card: ActionCard;
+interface PoolItem {
+    id: string;
     weight: number;
-    constructor(card: ActionCard, weight: number = 1) {
-        this.card = card;
-        this.weight = weight;
-    }
 }
 
-let pool: poolItem[] = [
-    new poolItem(new HighGunActionCard()),
-    new poolItem(new LimitlessHorseActionCard()),
-    new poolItem(new StrengthPotionActionCard()),
-    new poolItem(new WeaknessPotionActionCard()),
-    new poolItem(new InstantHealthPotionActionCard()),
-    new poolItem(new RegenerationPotionActionCard()),
-    new poolItem(new StrengthPotionEnhancedActionCard(), 0.5),
-    new poolItem(new StrengthPotionExtendedActionCard(), 0.5),
-    new poolItem(new SuperLaughingActionCard(), 0.5),
-    new poolItem(new WithBellAndTripodActionCard()),
-    new poolItem(new DeterminedResistanceActionCard()),
-    new poolItem(new AreaGunActionCard()),
-    new poolItem(new PotionPotionActionCard()),
-    new poolItem(new PotionPotionEnhancedActionCard(), 0.5),
+let pool: PoolItem[] = [
+    { id: "highGun", weight: 1 },
+    { id: "limitlessHorse", weight: 1 },
+    { id: "streangthPotion", weight: 1 },
+    { id: "weaknessPotion", weight: 1 },
+    { id: "instantHealthPotion", weight: 1 },
+    { id: "regenerationPotion", weight: 1 },
+    { id: "strengthPotionEnhanced", weight: 0.5 },
+    { id: "strengthPotionExtended", weight: 0.5 },
+    { id: "superLaughing", weight: 0.5 },
+    { id: "withBellAndTripod", weight: 1 },
+    { id: "determinedResistance", weight: 1 },
+    { id: "areaGun", weight: 1 },
+    { id: "potionPotion", weight: 1 },
+    { id: "potionPotionEnhanced", weight: 0.5 },
+    // 特殊技能卡：权重为 0（永远抽不到），只能通过生/死之印结算奖励获得。
+    { id: DESECRATION_CARD_ID, weight: 0 },
+    { id: DEVOUR_CARD_ID, weight: 0 },
 ];
 
 export function initCardLooting() {
 }
 
-function giveCard(card: ActionCard, to: Player) {
-    to.actionCards.push(deepCopy(card));
+/** 每次都按卡牌 id 新建一张实例：手牌里不放共享对象，存档时只记录 id。 */
+function giveCard(cardId: string, to: Player) {
+    to.actionCards.push(createActionCard(cardId));
     to.showActionCards();
 }
 
@@ -71,7 +55,7 @@ export function lootCard() {
     for (let item of pool) {
         sum += item.weight;
         if (random < sum) {
-            giveCard(item.card, player);
+            giveCard(item.id, player);
             break;
         }
     }
@@ -80,9 +64,14 @@ export function lootCard() {
 
 export function returnCardById(cardId: string) {
     let player = getPlayerFromTeam(getCurrentTeam());
-    pool.forEach((item) => {
-        if (item.card.id === cardId) {
-            giveCard(item.card, player);
-        }
-    });
+    if (pool.some((item) => item.id === cardId)) {
+        giveCard(cardId, player);
+    }
 }
+
+/** 供自测与工具获取卡牌池的 id 列表。 */
+export function listCardPoolIds() {
+    return pool.map((item) => item.id);
+}
+
+export type { ActionCard };

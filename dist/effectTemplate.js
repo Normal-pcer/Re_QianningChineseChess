@@ -10,7 +10,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 import { AttributeModifier } from "./attributeProvider.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
-import { StatusEffect, TickActionStrategy } from "./effect.js";
+import { registerTickActionFactory, StatusEffect, TickActionStrategy } from "./effect.js";
 import { round } from "./round.js";
 import { TypeRegistry } from "./serialize.js";
 /**
@@ -103,6 +103,9 @@ let RegenerationTickAction = class RegenerationTickAction extends TickActionStra
         let scale = 0.03 + this.level * 0.03;
         target.health = Math.min(target.health + scale * limit, limit);
     }
+    serializeData() {
+        return { kind: "RegenerationTickAction", level: this.level };
+    }
 };
 RegenerationTickAction = __decorate([
     TypeRegistry.register(),
@@ -140,11 +143,16 @@ let PotionTickAction = class PotionTickAction extends TickActionStrategy {
         damageObject.withHealthFloor(POTION_HEALTH_FLOOR_RATIO);
         damageObject.apply();
     }
+    serializeData() {
+        return { kind: "PotionTickAction", level: this.level };
+    }
 };
 PotionTickAction = __decorate([
     TypeRegistry.register(),
     __metadata("design:paramtypes", [Number])
 ], PotionTickAction);
+registerTickActionFactory("RegenerationTickAction", (data) => new RegenerationTickAction(Number(data.level)));
+registerTickActionFactory("PotionTickAction", (data) => new PotionTickAction(Number(data.level)));
 export class PotionEffectTemplate extends StatusEffectTemplate {
     negative = true;
     constructor() {

@@ -1,11 +1,11 @@
 /**
- * 「生之印」的演出。
+ * 「生之印 / 死之印」的演出。
  *
  * 规则与数据在 lifeMark.ts，这里只负责把它演给人看：
  *
  * 赋予：
  *   1. 被选中的棋子先亮起金光；
- *   2. 四叶草按 0.25s 的间隔，一个一个「啪」地砸在棋子的右上角，
+ *   2. 印记图标（生之印四叶草 / 死之印羽毛）按 0.25s 的间隔，一个一个「啪」地砸在棋子的右上角，
  *      全部打完之后再散到四个角上（四象限顺序）。
  *
  * 结算：
@@ -22,7 +22,7 @@
  * 这样存档 / 悔棋 / 无头自测都不需要等动画。
  */
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
-import { LIFE_MARK_CLOVER_SVG, lifeMarkIconElement, } from "./lifeMark.js";
+import { DEATH_MARK_FEATHER_SVG, LIFE_MARK_CLOVER_SVG, lifeMarkIconElement, } from "./lifeMark.js";
 /** 金光展示的时间。 */
 const GLOW_DURATION = 620;
 /** 相邻两枚印记出现的间隔。 */
@@ -76,10 +76,10 @@ function placeAt(element, x, y) {
     element.style.left = `${x}px`;
     element.style.top = `${y}px`;
 }
-function createGhost(className) {
+function createGhost(className, kind = "life") {
     const icon = document.createElement("span");
-    icon.className = `life-mark-ghost ${className}`;
-    icon.innerHTML = LIFE_MARK_CLOVER_SVG;
+    icon.className = `life-mark-ghost ${className}${kind === "death" ? " death-mark-ghost" : ""}`;
+    icon.innerHTML = kind === "death" ? DEATH_MARK_FEATHER_SVG : LIFE_MARK_CLOVER_SVG;
     return icon;
 }
 /* ------------------------------ 赋予 ------------------------------ */
@@ -110,7 +110,7 @@ async function playGrant(grants) {
 }
 /* ------------------------------ 结算 ------------------------------ */
 /** 败者的印记在原地碎裂。 */
-function spawnShatter(layer, entries) {
+function spawnShatter(layer, entries, fallbackKind = "life") {
     let created = 0;
     for (const entry of entries) {
         const element = entry.piece.htmlElement;
@@ -120,7 +120,7 @@ function spawnShatter(layer, entries) {
             continue;
         const visible = Math.min(entry.count, 4);
         for (let index = 0; index < visible; index++) {
-            const ghost = createGhost("shatter");
+            const ghost = createGhost("shatter", entry.kind ?? fallbackKind);
             placeAt(ghost, x, y);
             // 向四个斜角飞散，看起来像被打碎。
             const angle = (index / Math.max(1, visible)) * Math.PI * 2 + Math.PI / 4;
@@ -208,7 +208,7 @@ async function playRevive(layer, revive) {
 }
 async function playSettlement(layer, result) {
     if (result.shattered.length > 0) {
-        const created = spawnShatter(layer, result.shattered);
+        const created = spawnShatter(layer, result.shattered, result.settledKind ?? "life");
         if (created > 0)
             await sleep(SHATTER_DURATION);
     }

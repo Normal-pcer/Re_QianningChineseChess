@@ -1,4 +1,4 @@
-let _seed = 0;
+import { world } from "./world.js";
 const _int32 = (x) => x & 0xffffffff;
 class RandomGenerator {
     seed;
@@ -36,13 +36,18 @@ class RandomGenerator {
         }
     }
 }
-let defaultGenerator = new RandomGenerator(_seed);
+let defaultGenerator = new RandomGenerator(world.seed);
+/** 重置随机数种子。种子同时记在世界状态里，会随快照一起还原。 */
 export function seed(value = null) {
     if (value === null) {
         value = Date.now();
     }
-    _seed = value;
-    defaultGenerator = new RandomGenerator(_seed);
+    world.seed = value;
+    defaultGenerator = new RandomGenerator(world.seed);
+}
+/** 让按种子派生的序列与新世界保持一致（还原快照后调用）。 */
+export function resetGeneratorFromWorld() {
+    defaultGenerator = new RandomGenerator(world.seed);
 }
 export function random() {
     return defaultGenerator.random();
@@ -60,7 +65,7 @@ export function fixedRandom(...data) {
         }
         return result;
     };
-    let fixedSeed = _seed + data.map(toNumber).reduce((a, b) => a + b);
+    let fixedSeed = world.seed + data.map(toNumber).reduce((a, b) => a + b);
     let rand = new RandomGenerator(fixedSeed).random();
     return rand;
 }

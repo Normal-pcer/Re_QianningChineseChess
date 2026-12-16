@@ -15,13 +15,17 @@ import { initCardLooting } from "./cardLooting.js";
 import { AttributeModifier } from "./attributeProvider.js";
 import { StatusEffect } from "./effect.js";
 import { Damage } from "./damage.js";
-import { DamageTrigger, TriggerManager } from "./trigger.js";
+import { DamageTrigger, TriggerManager, registerTriggerCodec } from "./trigger.js";
 import { TypeRegistry } from "./serialize.js";
 import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
 import { applyInitialProtection } from "./initialProtection.js";
+import { applyExperimentalSetup } from "./experimental.js";
 import { LifeMarkTrigger } from "./lifeMark.js";
 import { initTutorialUI } from "./tutorials.js";
+// 副作用导入：注册实验规则的两张特殊卡、状态效果与伤害钩子。
+import "./desecration.js";
+import "./blight.js";
 
 export { applyInitialProtection };
 
@@ -75,6 +79,16 @@ export class MasterSelfDefenseTrigger extends DamageTrigger {
         }
     }
 }
+
+registerTriggerCodec(MasterSelfDefenseTrigger, {
+    type: "masterSelfDefense",
+    encode() {
+        return { type: "masterSelfDefense" };
+    },
+    decode() {
+        return new MasterSelfDefenseTrigger();
+    },
+});
 
 /* prettier-ignore */
 export const putPieces = () => {
@@ -177,7 +191,8 @@ export function setupGame(options: GameSetupOptions = {}) {
     if (options.onBoardClick) bindGameboardClick(options.onBoardClick);
     initPieceElements();
     registerGameTriggers();
-    applyInitialProtection();
+    // 标准流程会施加初始之护；开启了实验性功能时由实验的 setup 钩子决定是否保留或改写。
+    applyExperimentalSetup();
     // 第零轮开始
     saveCurrent();
     showDefaultPiece();

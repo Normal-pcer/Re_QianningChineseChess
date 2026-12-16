@@ -5,6 +5,7 @@ import { showPiece, showDefaultPiece } from "./pieceFrame.js";
 import { runAllSchedules } from "./schedule.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 import { isInteractionLocked } from "./interactionLock.js";
+import { onWorldRestored } from "./world.js";
 
 /**
  * 返回一个对象本身。
@@ -487,3 +488,7 @@ export function resetMainSelection() {
     // 卡牌的完整描述依赖「当前选择器」，选择被丢弃后应当收起。
     descriptionPanel.refresh();
 }
+
+
+// 世界被整体还原（悔棋 / 读档）后，选择器必须回到「选棋子」的起点。
+onWorldRestored(() => resetMainSelection());

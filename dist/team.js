@@ -1,5 +1,5 @@
 import { Player } from "./player.js";
-import { deepMerge } from "./utils.js";
+import { world } from "./world.js";
 export class Team {
     static Red = "red";
     static Black = "black";
@@ -15,15 +15,14 @@ export class Team {
         }
     }
 }
-export const TeamPlayerMap = {
-    [Team.Red]: new Player(Team.Red),
-    [Team.Black]: new Player(Team.Black),
-    [Team.None]: new Player(Team.None),
-};
-export function getPlayerFromTeam(team) {
-    return TeamPlayerMap[team] ?? TeamPlayerMap[Team.None];
+function ensurePlayers() {
+    for (const team of [Team.Red, Team.Black, Team.None]) {
+        if (!world.players[team])
+            world.players[team] = new Player(team);
+    }
 }
-export function mergePlayerFromTeam(team, player) {
-    deepMerge(TeamPlayerMap[team], player, true);
+export function getPlayerFromTeam(team) {
+    ensurePlayers();
+    return world.players[team] ?? world.players[Team.None];
 }
 //# sourceMappingURL=team.js.map

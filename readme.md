@@ -111,12 +111,16 @@ Re_QianningChineseChess/
 | 文件 | 职责 |
 |------|------|
 | `multiplayer.ts` | 多人对战入口：共用初始化 + 按钮/作弊框/调试快捷键 |
+| `experimental.ts` | 多人模式实验性功能：首页开关读取、单个当前实验与开局 / 回合钩子 |
 | `ai.ts` | 人机对战入口：回合监听、AI 行动动画、难度与悔棋 |
 | `aiEngine.ts` | AI 决策引擎：棋子估值、威胁图、走法/攻击/技能卡评分（纯逻辑，不依赖 DOM） |
 | `gameSetup.ts` | 两个入口共用的对局初始化与棋盘点击绑定 |
 | `turnEvents.ts` | 回合切换 / 对局结束的事件总线（零依赖，避免循环引用） |
-| `lifeMark.ts` | 生之印的规则与数据：赋予、夺取、结算、复苏 |
-| `lifeMarkAnimation.ts` | 生之印的演出：金光、四叶草弹出、碎裂、聚拢成多边形并旋转 |
+| `lifeMark.ts` | 生/死之印的规则与数据：轮换、赋予、夺取、结算（标准复苏 / 实验发卡） |
+| `desecration.ts` | 实验规则：「渎死之人」卡、浴火与渎死效果（含致死保护、额外棋子复苏） |
+| `blight.ts` | 实验规则：「噬生之人」卡、噬生与凋零效果（含蔓延、凋零伤害与噬生吸血） |
+| `damageEvents.ts` | 伤害前拦截 / 伤害后事件钩子注册表 |
+| `lifeMarkAnimation.ts` | 生/死之印的演出：金光、印记图标（四叶草 / 羽毛）弹出、碎裂、聚拢成多边形并旋转 |
 | `tutorials.ts` | 教程系统：解锁记录、左下角入口、弹窗 |
 | `interactionLock.ts` | 交互锁：演出 / 弹窗期间挡住操作，AI 排队等待 |
 | `piece.ts` | `Piece` 类：棋子属性、血量、状态效果、绘制 |
@@ -206,9 +210,26 @@ Re_QianningChineseChess/
 
 ---
 
+### 实验性功能（多人模式）
+
+首页「多人游戏」下方有一个「实验性功能」复选框，用于在测试新玩法时和标准规则之间切换。它**只对多人游戏生效**：开关状态存在 `localStorage`（键 `qianning.experimental.v1`），只有 `multiplayer.ts` 会在开局前读取它并调用 `initExperimental()`；人机对战入口从不调用，所以即使首页勾选着，人机对战也始终按标准规则运行。
+
+- **同一时间只启用一个实验**：不做多个实验并行。当前实验写在 `experimental.ts` 的 `CURRENT_EXPERIMENT` 里，要测新玩法直接替换它即可。
+- **当前实验**：`生/死之印·渎死与噬生`（`lifeDeathMarks`）——保留开局初始之护；生/死之印从第 10 回合起每 7 回合轮换，结算改为向多印方发放特殊技能卡「渎死之人」/「噬生之人」（卡池权重 0），并加入「浴火 / 渎死」「噬生 / 凋零」机制。实现见 `desecration.ts`、`blight.ts`、`lifeMark.ts`，自测：`npm run test:lifeDeath`。
+- **界面提示**：开启实验进入多人游戏后，右侧栏顶部会显示「实验性功能：实验名」名牌，鼠标悬停可看一句话说明。
+- **两个介入钩子**：
+  - `setup(base)`：开局初始化时调用，取代默认的初始之护步骤。调用 `base.applyInitialProtection()` 保留标准初始之护，不调用则取消；也可以在前后修改棋子属性、状态效果或注册触发器。此时尚未建立起始存档，改动会进入悔棋栈。
+  - `onRoundRules(round)`：每回合基础规则结算完成后调用。悔棋 / 读档还原到某个回合时会重算该回合，所以钩子必须只依赖当前世界状态，并且对同一回合重复执行结果一致（幂等）。
+- **存档兼容**：实验 id 会写进世界快照（`World.experiment` / `WorldData.experiment`）。读档时如果存档的实验标记与当前对局不一致（标准 ↔ 实验、或换了一个实验），`loadSave()` 会打印警告并忽略该存档，避免用错规则读档。旧存档没有该字段，视为标准规则。
+- **自测**：`node tools/page-smoke.mjs multiplayer --experimental` 会在开启存档开关的情况下跑完整多人流程，并断言开局仍保留初始之护、实验名牌出现、生/死之印轮换发卡与羽毛图标、存档标记写入与拒绝错配；`npm run test:experimental` 同时覆盖「开关开启但人机模式仍为标准规则」。
+
+---
+
 ### 生之印
 
 针对「后期双方进攻棋子不足、残局靠仕相和兵互相磨」的问题，对局中加入了**生之印**机制。它把子力损耗变成一种可以回收、争夺的资源。
+
+> 在**实验性功能**下（见上文「实验性功能」），生/死之印从第 10 回合起每 7 回合交替出现：结算改为向多印方发放特殊卡「渎死之人」/「噬生之人」，不再直接复苏；赋予、夺取与防御加成规则不变，死之印的图标为深青底白羽毛。以下为标准规则的说明。
 
 - **触发**：从第 20 回合起（双方各行动一次算一回合），每 10 回合触发一次。
 - **结算**：先比较双方手上的印记总数。
@@ -290,7 +311,7 @@ Re_QianningChineseChess/
 
 ### 卡牌系统
 
-每方手牌上限为 6 张。卡池共 14 种卡牌，按权重随机抽取：
+每方手牌上限为 6 张。卡池共 16 种卡牌（其中「渎死之人」「噬生之人」权重为 0，只能由实验规则下的生/死之印结算获得，不会随机抽到），按权重随机抽取：
 
 | 卡牌 | 权重 | 效果 |
 |------|------|------|
@@ -308,6 +329,8 @@ Re_QianningChineseChess/
 | 力量药水（延长） | 0.5 | 攻击力提升 15%，持续 5 回合 |
 | 忍俊不禁 | 0.5 | 麻痹敌方棋子，不能主动移动和攻击 |
 | 剧毒药水（加强） | 0.5 | 更高比例的持续魔法伤害 |
+| 渎死之人 | 0（特殊） | 选格点执行「浴火」（驱逐、范围魔法伤害、按初始棋子复苏）；复苏成功则赋予「渎死」 |
+| 噬生之人 | 0（特殊） | 选棋子施加「噬生」II；下一次主动攻击给无「凋零」的主目标附加「凋零」II 并蔓延 |
 
 ---
 
@@ -434,6 +457,47 @@ python server.py
 
 VS Code 调试配置（`.vscode/launch.json`）支持在 Edge 或 Chrome 中启动调试，编译作为前置任务自动执行。
 
+### 便携包（脱机游玩）
+
+```bash
+npm run build:portable     # 等价于 shell\build.cmd
+# 产物：build\QianningChess\  和  build\QianningChess-<版本>.zip
+```
+
+产物是一个可以整体拷来拷去的目录，目标机不需要任何运行时：
+
+```
+QianningChess\
+  play.exe                  # 自包含单文件：本地 HTTP 服务 + 存档转接 + 更新器
+  config.ini                # port / browser / update / proxy，可手改
+  payload\current.txt       # 当前版本指针（切版本 = 改这一行）
+  payload\<版本>\           # 网页载荷（html + css + png + dist）
+  saves\kv\save.txt         # 存档：就是原本 localStorage 里的那个字符串
+  cache\                    # 日志、浏览器 profile、下载暂存
+```
+
+- 把整个目录拷到硬盘（例如 `D:\QianningChess`）再双击 `play.exe`；**不能只拷 exe**，页面在 `payload` 里。
+- 页面用 `type="module"`，`file://` 下会被 CORS 拦死，所以必须由 exe 起本地服务（`127.0.0.1`，端口被占就往后顺延）。
+- 存档不依赖浏览器的 localStorage：`play.exe` 注入 `shell/kv-shim.js` 接管读写，落盘到 `saves\kv\`。换浏览器、清站点数据、重启还原都不会丢。
+- `npm run test:shim` 跑垫片自测（同步读、防抖写、写失败不抛错）。
+- 黑色窗口就是服务本体，关掉它 = 退出游戏。
+
+### 自动更新载荷
+
+`build:portable` 会顺带产出 `build\feed\updates\`（`version.json` + 一个约 120 KB 的 `.zip`），
+把它推到 GitHub Pages 的 `updates/` 目录即可：`https://normal-pcer.github.io/Re_QianningChineseChess/updates/`。
+
+```bash
+npm run build:portable     # 同时生成 package zip 与 feed
+```
+
+- **只更新网页载荷，不更新 exe**。exe 50 MB 且要自替换权限，仍然手动换；载荷 120 KB，走网络。
+- 启动时后台查清单（`GET version.json`），有新版就下载 → 校验 SHA-256 → 解压到 `payload\<版本>\` → 切 `current.txt`。**下次启动生效**，不打断当前对局。
+- 网络差也能活：断点续传（HTTP Range）、45 秒无字节才判卡顿、最多重试 5 次。实测在 1–5 KB/s 的代理后仍能更新成功。
+- 新版本连续两次启动都没等到页面 `boot-ok`，自动把指针退回上一版（`payload\` 里保留旧版本目录）。
+- `config.ini` 里 `update=off` 关掉；`update=<URL>` 换镜像；`proxy=...` 给需要代理的网络。
+- `play.exe --update-now` 同步更新一次并退出，适合"有网但不想开游戏"的时段（可挂到启动项或手动跑）。
+
 ### 无头自测
 
 `tools/` 下有几个不需要浏览器的自测脚本，它们会把 `dist/` 复制到临时目录并补一个极简 DOM：
@@ -442,6 +506,7 @@ VS Code 调试配置（`.vscode/launch.json`）支持在 Edge 或 Chrome 中启�
 npm run test:ai         # 让两个 AI 互相对打若干局，检查不崩溃、不走出非法棋
 npm run test:lifemark   # 逐条验证「生之印」的赋予、夺取、结算与复苏规则
 npm run test:tutorials  # 验证「首次解锁才弹窗、之后随时可查、弹窗期间锁输入」
+npm run test:lifeDeath  # 实验规则：生/死之印轮换、浴火/渎死、噬生/凋零、额外棋子与快照
 npm run test:pages      # 加载真实的页面入口脚本，检查元素接线、回合推进与悔棋
 ```
 

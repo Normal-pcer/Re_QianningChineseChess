@@ -42,6 +42,7 @@ export class DefaultPieceActionStrategy extends PieceActionStrategy {
     attack(piece: Piece, target: Piece): boolean {
         if (target.team === piece.team) return false; // 不能攻击友军
         let damageObject = piece.SimulateAttack(target);
+        damageObject.isAttack = true;
         damageObject.apply();
         return true;
     }

@@ -1,7 +1,7 @@
 import { AttributeModifier } from "./attributeProvider.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
-import { StatusEffect, TickActionStrategy } from "./effect.js";
+import { registerTickActionFactory, StatusEffect, TickActionStrategy } from "./effect.js";
 import { Piece } from "./piece.js";
 import { round } from "./round.js";
 import { TypeRegistry } from "./serialize.js";
@@ -128,6 +128,9 @@ class RegenerationTickAction extends TickActionStrategy {
         let scale = 0.03 + this.level * 0.03;
         target.health = Math.min(target.health + scale * limit, limit);
     }
+    serializeData() {
+        return { kind: "RegenerationTickAction", level: this.level };
+    }
 }
 
 export class RegenerationEffectTemplate extends StatusEffectTemplate {
@@ -168,7 +171,13 @@ class PotionTickAction extends TickActionStrategy {
 
         damageObject.apply();
     }
+    serializeData() {
+        return { kind: "PotionTickAction", level: this.level };
+    }
 }
+
+registerTickActionFactory("RegenerationTickAction", (data) => new RegenerationTickAction(Number(data.level)));
+registerTickActionFactory("PotionTickAction", (data) => new PotionTickAction(Number(data.level)));
 
 export class PotionEffectTemplate extends StatusEffectTemplate {
     protected negative = true;

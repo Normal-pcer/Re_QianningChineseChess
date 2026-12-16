@@ -7,6 +7,8 @@
  * 用法（先 tsc 编译）：
  *     node tools/page-smoke.mjs            # 人机对战：玩家走一步 → AI 自动行动
  *     node tools/page-smoke.mjs multiplayer # 多人对战：抽卡 → 悔棋
+ *     node tools/page-smoke.mjs multiplayer --experimental
+ *                                          # 预置首页「实验性功能」开关为开启
  *
  * 注意：不校验样式与视觉，只校验逻辑链路。
  */
@@ -16,6 +18,9 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const page = (process.argv[2] ?? "ai").toLowerCase();
+const experimental = process.argv.includes("--experimental");
+const EXPERIMENTAL_KEY = "qianning.experimental.v1";
+const EXPERIMENTAL_ID = "lifeDeathMarks";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
@@ -151,6 +156,7 @@ globalThis.localStorage = {
     },
 };
 globalThis.location = { reload() {} };
+if (experimental) globalThis.localStorage.setItem(EXPERIMENTAL_KEY, "1");
 
 /* ------------------------- 断言工具 ------------------------- */
 
@@ -181,6 +187,35 @@ window.onload();
 check(pieces.length === 32, `棋盘上初始化了 ${pieces.length} 个棋子（期望 32）`);
 check(roundModule.round === 0, `开局回合数为 ${roundModule.round}（期望 0）`);
 check(roundModule.getCurrentTeam() === "red", `开局行动方为 ${roundModule.getCurrentTeam()}（期望 red）`);
+
+// 实验性功能只由多人模式读取：开关开启时，仅 multiplayer 启用生/死之印实验并显示名牌；
+// 人机模式即使 localStorage 里留着开启状态，也仍按标准规则运行。
+const experimentActive = experimental && page === "multiplayer";
+const initialProtected = pieces.every((piece) =>
+    piece.statusEffects.some((effect) => effect.id === "initialProtection")
+);
+if (experimentActive) {
+    check(initialProtected, "实验模式仍保留标准初始之护");
+    check(
+        pieces.every((piece) => piece.defense.result > 1000),
+        `实验开局棋子带有初始之护防御（最低 ${Math.min(...pieces.map((piece) => piece.defense.result))}）`
+    );
+    const badge = elementById("experimental-badge");
+    check(
+        badge.style.display === "block" && badge.innerText.includes("生/死之印"),
+        `多人对战显示实验名牌（${badge.innerText}）`
+    );
+    check(badge.title.length > 0, "实验名牌带有说明提示");
+} else {
+    check(initialProtected, "标准规则下棋子带有初始之护");
+    if (page === "multiplayer") {
+        const badge = elementById("experimental-badge");
+        check(
+            badge.style.display !== "block" && !badge.innerText.includes("实验性功能"),
+            "未开启实验性功能时不显示实验名牌"
+        );
+    }
+}
 
 const tutorialDock = document.body.children.find((node) => node.id === "tutorial-dock");
 check(tutorialDock !== undefined, "左下角常驻教程入口已建立");
@@ -296,6 +331,51 @@ if (page === "ai") {
 
     check(roundModule.round === 0, `悔棋后回合数为 ${roundModule.round}（期望 0）`);
     check(roundModule.getCurrentTeam() === "red", `悔棋后轮到 ${roundModule.getCurrentTeam()}（期望 red）`);
+
+    // 存档写入实验标记；同标记可读，异标记（含标准 ↔ 实验混读）必须被忽略。
+    console.log = () => {};
+    elementById("store-button").onclick();
+    console.log = originalLog;
+    const rawSave = localStorage.getItem("save");
+    let saved = null;
+    try {
+        saved = JSON.parse(rawSave);
+    } catch {}
+    const expectedExperiment = experimentActive ? EXPERIMENTAL_ID : null;
+    check(
+        saved !== null && (saved.experiment ?? null) === expectedExperiment,
+        `存档记录了实验标记 ${expectedExperiment ?? "null"}（实际 ${
+            saved ? ("experiment" in saved ? String(saved.experiment) : "缺失") : "无存档"
+        }）`
+    );
+
+    let loadOk = true;
+    console.log = () => {};
+    try {
+        elementById("load-button").onclick();
+    } catch {
+        loadOk = false;
+    }
+    console.log = originalLog;
+    check(loadOk && roundModule.round === 0, "实验标记一致的存档可以正常读取");
+
+    const beforeMismatchRound = roundModule.round;
+    localStorage.setItem(
+        "save",
+        JSON.stringify({ ...saved, experiment: experimentActive ? null : EXPERIMENTAL_ID })
+    );
+    let mismatchOk = true;
+    console.log = () => {};
+    try {
+        elementById("load-button").onclick();
+    } catch {
+        mismatchOk = false;
+    }
+    console.log = originalLog;
+    check(
+        mismatchOk && roundModule.round === beforeMismatchRound,
+        "实验标记不一致的存档被忽略"
+    );
 }
 
 // 棋盘状态必须仍然自洽：存活棋子不能挤在同一个格点上
@@ -314,9 +394,10 @@ check(pieces.every((piece) => piece.dead || piece.health > 0), "所有存活棋�
  * 演出会锁输入，所以放在所有交互断言之后，直接调规则层（不动动画）。
  */
 const defenseBefore = new Map(pieces.map((piece) => [piece, piece.defense.result]));
-const tick = lifeMark.tickLifeMarks(40);
+const triggerRound = experimentActive ? 20 : 40;
+const tick = lifeMark.tickLifeMarks(triggerRound);
 
-check(tick !== null, "round 40 触发了生之印");
+check(tick !== null, `round ${triggerRound} 触发了印记机制`);
 check(tick !== null && tick.grants.length === 6, `本次赋予 6 枚（实际 ${tick ? tick.grants.length : 0}）`);
 check(
     lifeMark.totalLifeMarks(teamModule.Team.Red) === 3 && lifeMark.totalLifeMarks(teamModule.Team.Black) === 3,
@@ -331,16 +412,48 @@ check(
 );
 check(
     marked.every((piece) => {
-        const layer = piece.htmlElement?.children.find((node) => node.className === "life-mark-icons");
+        const layer = piece.htmlElement?.children.find(
+            (node) => String(node.className).startsWith("life-mark-icons")
+        );
         return layer !== undefined && layer.innerHTML.includes("life-mark-icon quad-1");
     }),
-    "印记图标真的画进了棋子元素（四角四叶草）"
+    "印记图标真的画进了棋子元素（四角图标）"
 );
 check(
     tutorials.isTutorialUnlocked(tutorials.TUTORIAL_LIFE_MARK),
     "首次达到条件时解锁了「生之印」教程"
 );
 check(tutorials.isTutorialOpen(), "并且自动弹出了教程弹窗");
+
+if (experimentActive) {
+    // 实验模式：生之印结算发「渎死之人」，并轮换为死之印（羽毛图标）。
+    const tick2 = lifeMark.tickLifeMarks(34);
+    check(
+        tick2 !== null && tick2.settledKind === "life" && tick2.kind === "death",
+        "实验模式 round 34：结算生之印后改为赋予死之印"
+    );
+    check(
+        tick2 !== null &&
+            tick2.rewards.length >= 1 &&
+            tick2.rewards.every((entry) => entry.cardId === "desecrationPerson"),
+        "生之印结算发放「渎死之人」"
+    );
+    check(
+        lifeMark.totalDeathMarks(teamModule.Team.Red) === 3 &&
+            lifeMark.totalDeathMarks(teamModule.Team.Black) === 3,
+        "双方各获得 3 枚死之印"
+    );
+    const deathMarked = pieces.filter((piece) => !piece.dead && lifeMark.deathMarkCount(piece) > 0);
+    check(
+        deathMarked.every((piece) => {
+            const layer = piece.htmlElement?.children.find(
+                (node) => String(node.className).startsWith("life-mark-icons")
+            );
+            return layer !== undefined && layer.innerHTML.includes("death-mark-icon");
+        }),
+        "死之印图标画成羽毛"
+    );
+}
 
 console.log = () => {};
 fs.rmSync(tempDir, { recursive: true, force: true });

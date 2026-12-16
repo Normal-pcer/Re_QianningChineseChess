@@ -98,7 +98,14 @@ export class DefaultMovingBehaviors {
     };
     static elephant = (piece) => {
         let team = piece.team;
-        let config = team === Team.Red ? RED_TERRITORY : BLACK_TERRITORY;
+        // 位于敌方半场的象不受「禁限己方半场」限制；一旦回到己方半场则恢复限制。
+        // 被击退到敌方半场的象按当前位置套用同一规则。
+        const inEnemyHalf = team === Team.Red ? piece.position.y >= 5 : piece.position.y <= 4;
+        let config = inEnemyHalf
+            ? BOARD
+            : team === Team.Red
+                ? RED_TERRITORY
+                : BLACK_TERRITORY;
         return filterGrids((pos) => {
             if (piece.position.manhattanDistance(pos) == 4 &&
                 piece.position.chebyshevDistance(pos) == 2) {

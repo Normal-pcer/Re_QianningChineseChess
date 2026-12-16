@@ -4,9 +4,14 @@
   },
   "scripts": {
     "build": "tsc && python pre.py",
+    "build:portable": "shell\\build.cmd",
+    "shell": "dotnet run --project shell/play.csproj -- --no-browser",
     "test:ai": "node tools/ai-selftest.mjs 4",
     "test:lifemark": "node tools/lifemark-selftest.mjs",
     "test:tutorials": "node tools/tutorial-selftest.mjs",
-    "test:pages": "node tools/page-smoke.mjs ai && node tools/page-smoke.mjs multiplayer"
+    "test:shim": "node tools/kv-shim-selftest.mjs",
+    "test:pages": "node tools/page-smoke.mjs ai && node tools/page-smoke.mjs multiplayer",
+    "test:experimental": "node tools/page-smoke.mjs ai --experimental && node tools/page-smoke.mjs multiplayer --experimental",
+    "test:lifeDeath": "node tools/experimental-selftest.mjs"
   }
 }

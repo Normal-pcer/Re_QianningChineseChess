@@ -9,6 +9,7 @@ import { initGameModules, registerResizeHandler, setupGame } from "./gameSetup.j
 import { onGameOver } from "./turnEvents.js";
 import { isInteractionLocked } from "./interactionLock.js";
 import { setRound } from "./round.js";
+import { initExperimental } from "./experimental.js";
 // 初始化模块
 initGameModules();
 /**
@@ -25,6 +26,14 @@ window.onload = () => {
     let container = document.getElementById("game-container");
     if (container !== null)
         container.style.display = "block";
+    // 实验性功能：仅多人模式读取首页开关；人机入口不会调用 initExperimental
+    const experiment = initExperimental();
+    const badge = document.getElementById("experimental-badge");
+    if (experiment !== null && badge !== null) {
+        badge.innerText = `实验性功能：${experiment.name}`;
+        badge.title = experiment.description;
+        badge.style.display = "block";
+    }
     Selection.setCurrentSelection(Selection.mainSelection);
     // 放置棋子、绑定棋盘点击、初始化棋子与初始之护、建立起始存档
     setupGame({ onBoardClick: (position) => Selection.onGameboardClick(position) });
