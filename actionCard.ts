@@ -497,6 +497,7 @@ class AreaGunActionStrategy extends PieceActionStrategy {
 
         let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
         centerDamageObject.origin = thisPiece;
+        centerDamageObject.isAttack = true;
         // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
         let explosionCenter = Piece.virtualPiece(centerPosition);
         explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None

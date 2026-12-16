@@ -4,6 +4,8 @@ import { defaultQuasiMoveTargets, defaultRepelTargets } from "./defaultDamageBeh
 import { Position } from "./position.js";
 import { DamageType } from "./damageType.js";
 import { DamageTrigger, TriggerManager } from "./trigger.js";
+import { runDamageAppliedHooks } from "./damageEvents.js";
+import type { StatusEffect } from "./effect.js";
 
 /**
  * @description 展示一个伤害数字特效
@@ -51,6 +53,18 @@ export class Damage {
      * 用于剧毒药水这类「至多把生命值压到某个比例」的伤害。
      */
     healthFloorRatio: number = 0;
+    /** 是否是一次主动攻击的主伤害（范围溅射、毒伤、浴火等为 false）。 */
+    isAttack: boolean = false;
+    /** 结算前目标所在的格点；致命攻击会把目标移出棋盘，后续效果仍需要原位置。 */
+    targetPositionBefore: Position | null = null;
+    /** 结算信息，由 Piece.damaged 写入，供伤害后钩子读取。 */
+    healthBefore: number = 0;
+    healthAfter: number = 0;
+    actualLoss: number = 0;
+    targetDied: boolean = false;
+    savedFromDeath: boolean = false;
+    /** 若被「渎死」的致死保护拦下，记录触发的那条效果。 */
+    savedBy: StatusEffect | null = null;
     quasiMoveTarget: (piece: Piece, target: Piece) => Position;
     repelTarget: (piece: Piece, target: Piece) => Position;
 
@@ -101,6 +115,7 @@ export class Damage {
     public apply() {
         if (this.target === null) return;
         let position = this.target.position;
+        this.targetPositionBefore = Position.of(position);
         showEffect(this, this.target.position);
         if (this.target.damaged(this) === true) {
             this.source?.move(position);
@@ -110,6 +125,15 @@ export class Damage {
             this.source?.move(this.quasiMoveTarget(this.source, virtualMarker));
         }
         TriggerManager.trigger(DamageTrigger.event, this);
+        runDamageAppliedHooks({
+            target: this.target,
+            damage: this,
+            healthBefore: this.healthBefore,
+            healthAfter: this.healthAfter,
+            actualLoss: this.actualLoss,
+            died: this.targetDied,
+            saved: this.savedFromDeath,
+        });
         this.target?.draw();
     }
 }

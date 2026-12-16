@@ -24,8 +24,12 @@ import { TypeRegistry } from "./serialize.js";
 import { saveCurrent } from "./save.js";
 import { showDefaultPiece } from "./pieceFrame.js";
 import { applyInitialProtection } from "./initialProtection.js";
+import { applyExperimentalSetup } from "./experimental.js";
 import { LifeMarkTrigger } from "./lifeMark.js";
 import { initTutorialUI } from "./tutorials.js";
+// 副作用导入：注册实验规则的两张特殊卡、状态效果与伤害钩子。
+import "./desecration.js";
+import "./blight.js";
 export { applyInitialProtection };
 /**
  * 初始化与 DOM 无关的游戏模块。
@@ -170,7 +174,8 @@ export function setupGame(options = {}) {
         bindGameboardClick(options.onBoardClick);
     initPieceElements();
     registerGameTriggers();
-    applyInitialProtection();
+    // 标准流程会施加初始之护；开启了实验性功能时由实验的 setup 钩子决定是否保留或改写。
+    applyExperimentalSetup();
     // 第零轮开始
     saveCurrent();
     showDefaultPiece();

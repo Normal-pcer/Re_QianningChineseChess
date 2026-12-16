@@ -24,6 +24,7 @@
 
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
 import {
+    DEATH_MARK_FEATHER_SVG,
     LIFE_MARK_CLOVER_SVG,
     LifeMarkGrantStep,
     LifeMarkReviveStep,
@@ -86,10 +87,10 @@ function placeAt(element: HTMLElement, x: number, y: number) {
     element.style.top = `${y}px`;
 }
 
-function createGhost(className: string) {
+function createGhost(className: string, kind: "life" | "death" = "life") {
     const icon = document.createElement("span");
-    icon.className = `life-mark-ghost ${className}`;
-    icon.innerHTML = LIFE_MARK_CLOVER_SVG;
+    icon.className = `life-mark-ghost ${className}${kind === "death" ? " death-mark-ghost" : ""}`;
+    icon.innerHTML = kind === "death" ? DEATH_MARK_FEATHER_SVG : LIFE_MARK_CLOVER_SVG;
     return icon;
 }
 
@@ -134,7 +135,7 @@ async function playGrant(grants: LifeMarkGrantStep[]) {
 /* ------------------------------ 结算 ------------------------------ */
 
 /** 败者的印记在原地碎裂。 */
-function spawnShatter(layer: HTMLElement, entries: LifeMarkShatterStep[]) {
+function spawnShatter(layer: HTMLElement, entries: LifeMarkShatterStep[], fallbackKind: "life" | "death" = "life") {
     let created = 0;
     for (const entry of entries) {
         const element = entry.piece.htmlElement;
@@ -144,7 +145,7 @@ function spawnShatter(layer: HTMLElement, entries: LifeMarkShatterStep[]) {
 
         const visible = Math.min(entry.count, 4);
         for (let index = 0; index < visible; index++) {
-            const ghost = createGhost("shatter");
+            const ghost = createGhost("shatter", entry.kind ?? fallbackKind);
             placeAt(ghost, x, y);
             // 向四个斜角飞散，看起来像被打碎。
             const angle = (index / Math.max(1, visible)) * Math.PI * 2 + Math.PI / 4;
@@ -240,7 +241,7 @@ async function playRevive(layer: HTMLElement, revive: LifeMarkReviveStep) {
 
 async function playSettlement(layer: HTMLElement, result: LifeMarkTickResult) {
     if (result.shattered.length > 0) {
-        const created = spawnShatter(layer, result.shattered);
+        const created = spawnShatter(layer, result.shattered, result.settledKind ?? "life");
         if (created > 0) await sleep(SHATTER_DURATION);
     }
     for (const revive of result.revives) {

@@ -7,6 +7,7 @@ import { getPlayerFromTeam, Team } from "./team.js";
 import { emitTurnChange } from "./turnEvents.js";
 import { tickLifeMarks, renderLifeMarkIcons } from "./lifeMark.js";
 import { playLifeMarkSequence } from "./lifeMarkAnimation.js";
+import { runExperimentalRoundRules } from "./experimental.js";
 /** 兼容旧模块与自测：round 是 world.round 的实时绑定。 */
 export { round };
 export const roundMap = [Team.Red, Team.Black];
@@ -31,13 +32,18 @@ export function runRoundRules() {
     if (lifeMarkResult !== null)
         void playLifeMarkSequence(lifeMarkResult);
     pieces.forEach((p) => {
-        // 执行状态效果持续动作
-        p.statusEffects.forEach((eff) => {
+        // 执行状态效果持续动作。遍历副本：持续动作可能结束效果（例如渎死触发结束），
+        // 直接 forEach 原数组会导致跳过后面的效果。
+        p.statusEffects.slice().forEach((eff) => {
+            if (!p.statusEffects.includes(eff))
+                return;
             eff.runContinuedAction(p);
         });
         // 显式清理已失效 / 过期的修饰器（读取数值不再有副作用）
         p.pruneModifiers();
     });
+    // 实验性功能在基础规则结算完之后介入（未启用实验时为空操作）
+    runExperimentalRoundRules(round);
 }
 /**
  * 按当前世界状态整体刷新界面：手牌、回合提示、棋子、生之印图标与阵亡显隐。

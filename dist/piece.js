@@ -19,6 +19,7 @@ import { pieces, setPiecesList } from "./world.js";
 import { DefaultPieceMovingStrategy, DefaultPieceAttackingStrategy, DefaultPieceActionStrategy } from "./pieceStrategy.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 import { descriptionPanel } from "./descriptionPanel.js";
+import { runPreDamageHooks } from "./damageEvents.js";
 /**
  * 伤害浮动范围。伤害浮动在暴击之后结算，会影响Damage对象的amount属性。
  * 0.02表示伤害浮动会造成原始伤害的98%到102%。
@@ -447,10 +448,31 @@ class Piece {
         if (damage === null)
             return;
         const realAmount = damage.realAmount; // 1000 防御伤害减半
-        this.health -= realAmount;
-        if (this.health <= 0)
+        const healthBefore = this.health;
+        let healthAfter = healthBefore - realAmount;
+        let saved = false;
+        if (healthAfter <= 0) {
+            const intercepted = runPreDamageHooks({
+                target: this,
+                damage,
+                amount: realAmount,
+                healthBefore,
+            });
+            if (intercepted !== null) {
+                healthAfter = intercepted.healthAfter;
+                saved = true;
+            }
+        }
+        this.health = healthAfter;
+        const died = this.health <= 0;
+        if (died)
             this.destroyed();
-        return this.health <= 0;
+        damage.healthBefore = healthBefore;
+        damage.healthAfter = this.health;
+        damage.actualLoss = Math.max(0, healthBefore - this.health);
+        damage.targetDied = died;
+        damage.savedFromDeath = saved;
+        return died;
     }
     /**
      * 创建一个虚拟棋子。
@@ -522,6 +544,70 @@ class PieceType {
     static None = "none";
 }
 export { Piece, PieceType };
+/* ------------------------------ 额外棋子（浴火复苏可超过原上限） ------------------------------ */
+const PIECE_DISPLAY_NAMES = {
+    [Team.Red]: {
+        [PieceType.Master]: "帥",
+        [PieceType.Guard]: "仕",
+        [PieceType.Elephant]: "相",
+        [PieceType.Horse]: "馬",
+        [PieceType.Chariot]: "車",
+        [PieceType.Gun]: "砲",
+        [PieceType.Pawn]: "兵",
+    },
+    [Team.Black]: {
+        [PieceType.Master]: "将",
+        [PieceType.Guard]: "士",
+        [PieceType.Elephant]: "象",
+        [PieceType.Horse]: "馬",
+        [PieceType.Chariot]: "車",
+        [PieceType.Gun]: "炮",
+        [PieceType.Pawn]: "卒",
+    },
+};
+/**
+ * 取得或补建一个棋子的 HTML 元素。
+ * 标准 32 个棋子在页面里已有元素；浴火生成额外棋子（或读档遇到额外棋子）时动态补建。
+ */
+export function ensurePieceElement(id, team, type) {
+    if (typeof document === "undefined")
+        return null;
+    const existing = document.getElementById(id);
+    if (existing)
+        return existing;
+    const element = document.createElement("div");
+    element.id = id;
+    element.className = `${team}-piece ${team}-${type} piece`;
+    const label = PIECE_DISPLAY_NAMES[team]?.[type] ?? "";
+    element.innerHTML = `<span class="piece-name">${label}</span>`;
+    const container = document.getElementById(`${team}-pieces`);
+    if (container)
+        container.appendChild(element);
+    else
+        document.body?.appendChild(element);
+    return element;
+}
+/**
+ * 在棋盘上生成一个新的棋子（用于「浴火复苏可以超过棋子上限」）。
+ * 会动态分配稳定 id（如 red-horse3）并创建对应元素。
+ */
+export function spawnPiece(team, type, position) {
+    let suffix = 1;
+    let id = `${team}-${type}${suffix}`;
+    // 只按当前棋子表判重：无头测试的假 DOM 会对任意 id 自动造元素。
+    while (pieces.some((piece) => piece.id === id)) {
+        suffix++;
+        id = `${team}-${type}${suffix}`;
+    }
+    const element = ensurePieceElement(id, team, type);
+    const piece = new Piece(team, type, new Position(position.x, position.y, true), element);
+    piece.htmlElementId = id;
+    if (element !== null)
+        piece.init();
+    piece.join();
+    piece.draw();
+    return piece;
+}
 /**
  * 获取指定阵营的将或者帅。
  * @param team 阵营

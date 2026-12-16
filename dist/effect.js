@@ -48,6 +48,18 @@ export function tickActionFromData(data) {
         throw new Error(`未知的持续动作类型：${data.kind}`);
     return factory(data);
 }
+/** 只拷贝纯 JSON 数据，防止快照冻结活对象上的状态。 */
+function clonePlainData(value) {
+    if (value === null || typeof value !== "object")
+        return value;
+    if (Array.isArray(value))
+        return value.map((item) => clonePlainData(item));
+    const result = {};
+    for (const key of Object.keys(value)) {
+        result[key] = clonePlainData(value[key]);
+    }
+    return result;
+}
 const levelDescriptionFactories = new Map();
 export function registerLevelDescriptionFactory(id, factory) {
     levelDescriptionFactories.set(id, factory);
@@ -99,6 +111,11 @@ let StatusEffect = StatusEffect_1 = class StatusEffect extends Serializable {
      * 为 null 时，描述在构造后不再改变。
      */
     descriptionFactoryId = null;
+    /**
+     * 机制私有的纯数据状态。只允许放可 JSON 序列化的纯数据，
+     * 会随快照一起保存与还原。
+     */
+    extra = null;
     /**
      * 构造一个状态效果（StatusEffect）。
      *
@@ -255,7 +272,7 @@ let StatusEffect = StatusEffect_1 = class StatusEffect extends Serializable {
             return; // 剔除不可用的效果
         }
         if (this.tickAction !== null) {
-            this.tickAction.action(target);
+            this.tickAction.action(target, this);
         }
     }
     /** 导出为纯数据快照。 */
@@ -273,6 +290,9 @@ let StatusEffect = StatusEffect_1 = class StatusEffect extends Serializable {
             relatedModifierIds: this.relatedModifierIds.slice(),
             tickAction: this.tickAction === null ? null : this.tickAction.serializeData(),
             descriptionFactoryId: this.descriptionFactoryId,
+            ...(this.extra === null || this.extra === undefined
+                ? {}
+                : { extra: clonePlainData(this.extra) }),
         };
     }
     /**
@@ -296,6 +316,8 @@ let StatusEffect = StatusEffect_1 = class StatusEffect extends Serializable {
             ? null
             : tickActionFromData(data.tickAction);
         raw.descriptionFactoryId = data.descriptionFactoryId ?? null;
+        raw.extra =
+            data.extra === null || data.extra === undefined ? null : clonePlainData(data.extra);
         return effect;
     }
     /**

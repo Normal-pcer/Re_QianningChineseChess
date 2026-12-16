@@ -85,6 +85,12 @@ export function loadSave() {
         console.warn("存档版本不兼容，已忽略该存档");
         return;
     }
+    // 实验性功能会改变规则 / 初始状态：只允许在当前对局与存档的实验标记一致时载入。
+    const savedExperiment = parsed.experiment ?? null;
+    if (savedExperiment !== world.experiment) {
+        console.warn(`存档的实验性功能不一致（存档：${savedExperiment ?? "无"}，当前：${world.experiment ?? "无"}），已忽略该存档`);
+        return;
+    }
     restoreFrom(parsed);
 }
 //# sourceMappingURL=save.js.map

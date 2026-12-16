@@ -25,7 +25,11 @@ export class World {
     triggers: Trigger[] = [];
     schedules: ScheduleRecord[] = [];
     lastTickedRound = -Infinity;
+    /** 实验性规则下当前/即将赋予的印记种类："life" | "death"；null 表示尚未赋予过。 */
+    markKind: "life" | "death" | null = null;
     seed = 0;
+    /** 本局启用的实验性功能 id；标准规则为 null。随世界快照保存与还原。 */
+    experiment: string | null = null;
     /** 世界被整体替换时自增，异步演出据此判断自己是否已经过期。 */
     generation = 0;
 }

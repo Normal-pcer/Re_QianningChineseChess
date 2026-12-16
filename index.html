@@ -25,14 +25,39 @@
                     </div>
                 </li>
             </ul>
+            <div id="experimental-option" class="experimental-option">
+                <label for="experimental-toggle">
+                    <input type="checkbox" id="experimental-toggle" />
+                    <span>实验性功能</span>
+                </label>
+                <p>仅对多人游戏生效；开启后玩法将偏离标准规则。</p>
+            </div>
         </div>
     </div>
     <footer>
-        <span id="version-info">Latest built at: 2026-12-15 22:43:17</span>
+        <span id="version-info">Latest built at: 2026-12-16 23:06:10</span>
     </footer>
     <script>
+        // 实验性功能开关：键名与 experimental.ts 的 EXPERIMENTAL_STORAGE_KEY 保持一致
+        var EXPERIMENTAL_KEY = "qianning.experimental.v1";
         window.onload = function () {
             document.getElementById("game-container").style.display = "block";
+
+            var toggle = document.getElementById("experimental-toggle");
+            if (!toggle) return;
+            try {
+                toggle.checked = localStorage.getItem(EXPERIMENTAL_KEY) === "1";
+            } catch (e) {
+                toggle.checked = false;
+            }
+            toggle.addEventListener("change", function () {
+                try {
+                    if (toggle.checked) localStorage.setItem(EXPERIMENTAL_KEY, "1");
+                    else localStorage.removeItem(EXPERIMENTAL_KEY);
+                } catch (e) {
+                    // 无痕模式等禁用 localStorage 的环境下，仅本次勾选不影响存储
+                }
+            });
         }
     </script>
 </body>

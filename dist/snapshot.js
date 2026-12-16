@@ -12,7 +12,7 @@
  * 与计划全部被丢弃。
  */
 import { world, pieces, replaceWorld, World } from "./world.js";
-import { Piece } from "./piece.js";
+import { ensurePieceElement, Piece } from "./piece.js";
 import { Position } from "./position.js";
 import { Player } from "./player.js";
 import { Team } from "./team.js";
@@ -64,7 +64,9 @@ export function captureWorld() {
         version: SNAPSHOT_VERSION,
         round: world.round,
         seed: world.seed,
+        experiment: world.experiment,
         lastTickedRound: Number.isFinite(world.lastTickedRound) ? world.lastTickedRound : null,
+        markKind: world.markKind,
         nextModifierId: world.nextModifierId,
         modifiers,
         pieces: world.pieces.map(pieceToData),
@@ -107,6 +109,11 @@ export function worldFromData(data) {
     if (data.version !== SNAPSHOT_VERSION) {
         throw new Error(`不兼容的存档版本：${data.version}`);
     }
+    if (data.experiment !== undefined &&
+        data.experiment !== null &&
+        typeof data.experiment !== "string") {
+        throw new Error("存档里的实验性功能标记无效");
+    }
     // 1. 修饰器表先重建，供各效果、提供器按 id 引用。
     const modifiers = {};
     for (const modifierData of data.modifiers) {
@@ -124,7 +131,8 @@ export function worldFromData(data) {
     };
     // 2. 棋子：按稳定 id 复用现有对象（DOM 绑定与外部引用保持有效），缺失则新建。
     const existing = new Map();
-    for (const piece of pieces) {
+    const oldPieces = pieces.slice();
+    for (const piece of oldPieces) {
         if (piece.id)
             existing.set(piece.id, piece);
     }
@@ -133,8 +141,8 @@ export function worldFromData(data) {
     for (const pieceData of data.pieces) {
         let live = existing.get(pieceData.id) ?? null;
         if (live === null) {
-            const element = typeof document !== "undefined" && pieceData.id
-                ? document.getElementById(pieceData.id)
+            const element = pieceData.id
+                ? ensurePieceElement(pieceData.id, pieceData.team, pieceData.type)
                 : null;
             live = new Piece(pieceData.team, pieceData.type, new Position(pieceData.position.x, pieceData.position.y, true), element);
             live.htmlElementId = pieceData.id;
@@ -145,6 +153,17 @@ export function worldFromData(data) {
     }
     for (const piece of createdPieces) {
         piece.init();
+    }
+    // 回溯到「额外棋子尚未生成」的存档时，把不再存在的棋子元素从棋盘上清掉。
+    const nextIds = new Set(nextPieces.map((piece) => piece.id));
+    for (const old of oldPieces) {
+        if (nextIds.has(old.id))
+            continue;
+        if (old.htmlElement) {
+            old.htmlElement.style.display = "none";
+            old.htmlElement.parentElement?.removeChild?.(old.htmlElement);
+        }
+        old.htmlElement = null;
     }
     // 棋子容器保持同一数组对象，只整体替换内容。
     pieces.length = 0;
@@ -165,10 +184,12 @@ export function worldFromData(data) {
     const next = new World();
     next.round = data.round;
     next.seed = data.seed ?? 0;
+    next.experiment = data.experiment ?? null;
     next.lastTickedRound =
         data.lastTickedRound === null || data.lastTickedRound === undefined
             ? -Infinity
             : data.lastTickedRound;
+    next.markKind = data.markKind === "life" || data.markKind === "death" ? data.markKind : null;
     next.modifiers = modifiers;
     next.nextModifierId = data.nextModifierId;
     next.pieces = pieces;

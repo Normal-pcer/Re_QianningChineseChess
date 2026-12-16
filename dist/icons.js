@@ -18,6 +18,12 @@ export const CLOVER_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true" focusable
 </g>
 <circle cx="10" cy="10" r="1.3" fill="#7a4a1f"></circle>
 </svg>`;
+/** 「死之印」：深青底白羽毛，20×20，与四叶草同尺寸。 */
+export const FEATHER_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+<circle cx="10" cy="10" r="9.4" fill="#2f5d50" stroke="#dff3e8" stroke-width="1.1"></circle>
+<path fill="#ffffff" d="M15.2 4.8c-3.2.1-6.1 1.5-7.9 3.9-1 1.3-1.5 2.7-1.7 4.2l2.8-1.1 3.6-3.4-2.9 4.2-2.4 1.1 2.5 1.6 1.3-1.5c.9.4 2 .4 3-.1 2.2-1.1 2.7-4 1.7-8.9z"></path>
+<path d="M4.8 15.8l6.1-6.6" stroke="#ffffff" stroke-width="1.15" stroke-linecap="round"></path>
+</svg>`;
 /**
  * 竖排三点（⋮），用作「更多 / 菜单」类入口的图标。
  * 用 currentColor，跟着按钮的文字颜色走。

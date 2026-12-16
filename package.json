@@ -10,6 +10,8 @@
     "test:lifemark": "node tools/lifemark-selftest.mjs",
     "test:tutorials": "node tools/tutorial-selftest.mjs",
     "test:shim": "node tools/kv-shim-selftest.mjs",
-    "test:pages": "node tools/page-smoke.mjs ai && node tools/page-smoke.mjs multiplayer"
+    "test:pages": "node tools/page-smoke.mjs ai && node tools/page-smoke.mjs multiplayer",
+    "test:experimental": "node tools/page-smoke.mjs ai --experimental && node tools/page-smoke.mjs multiplayer --experimental",
+    "test:lifeDeath": "node tools/experimental-selftest.mjs"
   }
 }
