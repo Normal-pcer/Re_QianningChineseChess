@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-16T15:06:15Z",
+  "generatedAt": "2026-12-16T15:37:07Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.16.2306",
+  "latest": "v2026.12.16.2337",
   "payloads": [
+    {
+      "version": "v2026.12.16.2337",
+      "file": "payload-v2026.12.16.2337.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.16.2337.zip",
+      "bytes": 148636,
+      "sha256": "399ff19158e824b334f5e4dd820425c0b07b3c1ef49aac41528871549e72067d",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.16.2306",
       "file": "payload-v2026.12.16.2306.zip",
@@ -20,16 +28,8 @@
       "bytes": 129648,
       "sha256": "7c672132cfb83e1ef7b29800fcc00d05e9ab3a8f239484cc58acf995673ebea4",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.14.2235",
-      "file": "payload-v2026.12.14.2235.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.14.2235.zip",
-      "bytes": 122189,
-      "sha256": "6b507b1b06ed136e1ba02b1840c4e589ed1302759c5864aeff255ed388a1028d",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "实验性功能：生/死之印轮换改为发放「渎死之人」「噬生之人」，新增浴火/渎死与噬生/凋零、额外棋子与动态元素；便携外壳改用普通浏览器窗口。",
+  "notes": "实验文案修订：两张特殊卡与「渎死 / 噬生」各级简述改为传说风，补全卡面、状态完整描述与术语；修复 README 重复条目与过时说明。",
   "minShell": "0.1.0"
 }
