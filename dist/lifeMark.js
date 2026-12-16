@@ -19,6 +19,11 @@
  *    因此每一轮都是一次独立的小争夺，印记不会无限滚雪球。
  * 6. 复苏的棋子满血，并获得 2 回合的初始之护。
  *
+ * 实验规则（见 experimental.ts）：第 10 回合起每 7 回合触发一次，生之印与死之印
+ * 交替出现（死之印图标为羽毛）；结算不直接复苏，而是向多印方（平手双方）
+ * 发放特殊卡「渎死之人」/「噬生之人」，手牌已满则奖励作废；其余赋予、夺取、
+ * +200 防御与清零规则相同。
+ *
  * 本文件只负责规则与数据，演出交给 lifeMarkAnimation.ts。
  */
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
@@ -54,7 +59,7 @@ function kindOfMarkId(id) {
         return "death";
     return null;
 }
-/** 每枚生之印提供的防御力。 */
+/** 每枚印记（生之印 / 死之印相同）提供的防御力。 */
 const DEFENSE_PER_MARK = 200;
 /** 每次赋予的枚数（均摊给 3 个不同棋子）。 */
 const MARKS_PER_GRANT = 3;

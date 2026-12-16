@@ -29,7 +29,7 @@ export const CURRENT_EXPERIMENT_ID = "lifeDeathMarks";
 export const CURRENT_EXPERIMENT = {
     id: CURRENT_EXPERIMENT_ID,
     name: "生/死之印·渎死与噬生",
-    description: "生/死之印交替出现并改为发放「渎死之人」「噬生之人」；开局仍保留初始之护。",
+    description: "生/死之印自第 10 回合起每 7 回合轮换，结算改为发放「渎死之人」「噬生之人」；开局仍保留初始之护。",
     setup(base) {
         // 保留标准开局的 3 回合初始之护。
         base.applyInitialProtection();

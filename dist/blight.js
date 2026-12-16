@@ -5,8 +5,8 @@
  * - 噬生 II：无时限（类似高射炮），下一次主动攻击的主目标若没有凋零，
  *   则为其附加凋零 II（3 回合）并从该目标蔓延；若目标已有凋零，则按普通
  *   攻击触发凋零的被攻击规则。攻击后噬生 II 降为噬生 I（3 回合）。
- * - 噬生 I：所有持有者在自己敌方棋子受到凋零伤害时回血：按实际伤害数字
- *   （含溢出）的 50%，最终血量不超过自身上限的 50%。将帅不能获得噬生 I。
+ * - 噬生 I：敌方棋子受到凋零伤害时，所有持有「噬生」I 的己方棋子各自回血：
+ *   按实际伤害数字（含溢出）的 50%，最终血量不超过自身上限的 50%。将帅不能获得噬生 I。
  * - 凋零：每轮（半回合）受到生命上限比例的魔法伤害（I=2% II=4% III=5%
  *   IV=6% V 及以上=7%），可以致命。被主动攻击的主伤害命中时（含致命攻击）：
  *   持续时间刷新为接下来的 3 回合；等级变为「自己与曼哈顿相邻己方棋子中
@@ -45,30 +45,36 @@ export function blightDamageRatio(level) {
     return 0.07;
 }
 /* ------------------------------ 描述文字 ------------------------------ */
-registerLevelDescriptionFactory(DEVOUR_ID, (level) => {
+/**
+ * 噬生 I / II 的短描述与完整描述。
+ * 同时供等级描述注册表（同 id 合并后动态刷新）和新建效果实例复用，避免两处文案漂移。
+ */
+function devourTexts(level) {
     if (level >= 2) {
         return {
-            description: "下一次攻击附加「凋零」II，随后降为 I 级持续 3 回合",
+            description: "使敌人陷入「凋零」的法术……",
             fullDescription: "下一次主动攻击的主目标若没有「凋零」，为其施加持续 3 回合的「凋零」II，然后从目标蔓延；" +
                 "若目标已有「凋零」，则按普通攻击触发其被攻击规则。此后本效果降为「噬生」I，持续 3 回合。",
         };
     }
     return {
-        description: "敌方棋子受到凋零伤害时，按伤害的 50% 回复生命（最终不超过自身上限的 50%）",
-        fullDescription: "持续时间内，己方所有持有「噬生」I 的棋子，在敌方棋子受到「凋零」伤害时，" +
-            "按实际伤害数字（包含溢出部分）的 50% 回复生命值，最终血量不超过自身上限的 50%。",
+        description: "吞噬正在「凋零」的生命……",
+        fullDescription: "持续时间内，己方每个持有「噬生」I 的棋子在敌方棋子受到「凋零」伤害时，" +
+            "各自按实际伤害数字（包含溢出部分）的 50% 回复生命值，最终血量不超过自身上限的 50%。",
     };
-});
-registerLevelDescriptionFactory(BLIGHT_ID, (level) => {
+}
+function blightTexts(level) {
     const pct = Math.round(blightDamageRatio(level) * 100);
     return {
-        description: `每轮受到生命上限 ${pct}% 的魔法伤害；被攻击时升级并蔓延`,
+        description: `每轮受到生命上限 ${pct}% 的魔法伤害；被主动攻击时升级并蔓延`,
         fullDescription: `每轮（半回合）受到生命值上限 ${pct}% 的魔法伤害，可以致命。` +
             "被主动攻击的主伤害命中时（致命攻击同样触发）：持续时间刷新为接下来的 3 回合；" +
             "等级变为自己与周围（曼哈顿距离 1）己方棋子中最高凋零等级 +1；" +
             "从受击者处再触发一次蔓延；并给攻击者施加 3 回合的「噬生」I（攻击者为将帅时不施加）。",
     };
-});
+}
+registerLevelDescriptionFactory(DEVOUR_ID, devourTexts);
+registerLevelDescriptionFactory(BLIGHT_ID, blightTexts);
 /* ------------------------------ 效果查询与施加 ------------------------------ */
 function findDevourEffect(piece) {
     return (piece.statusEffects.find((effect) => effect.id === DEVOUR_ID && effect.available) ??
@@ -80,20 +86,7 @@ function findBlightEffect(piece) {
 }
 function makeDevourEffect(level, expireAbs) {
     const effect = new StatusEffect("噬生", DEVOUR_ID, "", [], level, expireAbs, null);
-    effect.setLevelDescriptionFactory(DEVOUR_ID, (value) => {
-        if (value >= 2) {
-            return {
-                description: "下一次攻击附加「凋零」II，随后降为 I 级持续 3 回合",
-                fullDescription: "下一次主动攻击的主目标若没有「凋零」，为其施加持续 3 回合的「凋零」II，然后从目标蔓延；" +
-                    "若目标已有「凋零」，则按普通攻击触发其被攻击规则。此后本效果降为「噬生」I，持续 3 回合。",
-            };
-        }
-        return {
-            description: "敌方棋子受到凋零伤害时，按伤害的 50% 回复生命（最终不超过自身上限的 50%）",
-            fullDescription: "持续时间内，己方所有持有「噬生」I 的棋子，在敌方棋子受到「凋零」伤害时，" +
-                "按实际伤害数字（包含溢出部分）的 50% 回复生命值，最终血量不超过自身上限的 50%。",
-        };
-    });
+    effect.setLevelDescriptionFactory(DEVOUR_ID, devourTexts);
     return effect;
 }
 /**
@@ -113,16 +106,7 @@ export function applyDevour(target, level, rounds) {
 }
 function makeBlightEffect(level, expireAbs) {
     const effect = new StatusEffect("凋零", BLIGHT_ID, "", [], level, expireAbs, null);
-    effect.setLevelDescriptionFactory(BLIGHT_ID, (value) => {
-        const pct = Math.round(blightDamageRatio(value) * 100);
-        return {
-            description: `每轮受到生命上限 ${pct}% 的魔法伤害；被攻击时升级并蔓延`,
-            fullDescription: `每轮（半回合）受到生命值上限 ${pct}% 的魔法伤害，可以致命。` +
-                "被主动攻击的主伤害命中时（致命攻击同样触发）：持续时间刷新为接下来的 3 回合；" +
-                "等级变为自己与周围（曼哈顿距离 1）己方棋子中最高凋零等级 +1；" +
-                "从受击者处再触发一次蔓延；并给攻击者施加 3 回合的「噬生」I（攻击者为将帅时不施加）。",
-        };
-    });
+    effect.setLevelDescriptionFactory(BLIGHT_ID, blightTexts);
     effect.setTickAction(new BlightTickAction());
     return effect;
 }
@@ -266,9 +250,10 @@ registerDamageAppliedHook(({ target, damage }) => {
 /* ------------------------------ 卡牌「噬生之人」 ------------------------------ */
 export class DevourPersonCard extends ActionCard {
     constructor() {
-        super("噬生之人", DEVOUR_CARD_ID, "选择一个棋子（不能是将/帅），使其获得「噬生」II。", "选择一个棋子（双方棋子均可，但不能是将/帅），使其获得「噬生」II：" +
-            "下一次攻击给受击者附加「凋零」II 并蔓延，随后降为「噬生」I 持续 3 回合。" +
-            "「噬生」I 会在敌方棋子受到凋零伤害时按伤害的 50% 回复生命（最终不超过自身上限的 50%）。");
+        super("噬生之人", DEVOUR_CARD_ID, "吞噬生命、带来凋亡之人……", "选择一个棋子（双方棋子均可，但不能是将/帅），使其获得「噬生」II：" +
+            "下一次主动攻击的主目标若没有「凋零」，为其附加持续 3 回合的「凋零」II 并蔓延；" +
+            "若已有「凋零」，则改为触发其被攻击规则。此后降为「噬生」I，持续 3 回合。" +
+            "「噬生」I：敌方棋子受到「凋零」伤害时，所有持有者各按实际伤害的 50% 回复生命（最终不超过自身上限的 50%）。");
     }
     onApply() {
         const currentSelection = getCurrentSelection();

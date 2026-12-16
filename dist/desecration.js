@@ -3,11 +3,12 @@
  *
  * 规则要点：
  * - 选择棋盘格点执行浴火：
- *   1. 驱逐该格棋子里最近的空闲格点（曼哈顿距离，平局按固定扫描顺序）；
+ *   1. 把该格上的棋子驱逐到最近的空闲格点（曼哈顿距离，平局按固定扫描顺序）；
  *   2. 对切比雪夫距离 ≤1 的棋子造成 1500 点魔法伤害（己方 ×0.2），
  *      至多把生命值压到上限的 5%；无攻击者、不算攻击；
  *   3. 按该格初始棋子类型，在此处复苏己方棋子（可超过原棋子数量上限），
  *      初始棋子为将/帅或为空则不复苏；复苏成功则赋予「渎死」。
+ *   4. 复苏时优先让同类型阵亡棋子回到棋盘，全部存活才额外生成新棋子。
  * - 渎死：施加后按原先生之印规则复苏一个己方棋子；为自己与新复苏的棋子
  *   赋予 2 回合初始之护。每轮（半回合）：若曼哈顿相邻存在（非将帅）低于
  *   75% 生命的己方棋子，则消耗 400 生命（最多扣到上限 33%，若会被扣到
@@ -164,15 +165,22 @@ export class DesecrationTickAction extends TickActionStrategy {
     }
 }
 registerTickActionFactory("DesecrationTickAction", () => new DesecrationTickAction());
+const DESECRATION_DESCRIPTION = "超越生死之人的法术……";
+const DESECRATION_FULL_DESCRIPTION = "效果持续期间：每轮（半回合）若曼哈顿相邻有生命低于上限 75% 的己方棋子（将/帅除外），" +
+    "持有者消耗 400 点生命（若扣后低于上限 33%，则钳制到 33%，并在本轮回复后结束），为这些棋子各回复 500 点生命。" +
+    "己方棋子受到致死伤害时，随机一个在场的「渎死」触发，使该次伤害至多把生命值降到上限的 5% 并结束该效果。" +
+    "持有者生命低于上限 33% 时立即结束；效果结束时，持有者回复持续期间自身实际受到伤害的 50%" +
+    "（400 消耗不计入，最终不超过生命上限）。";
 /**
  * 给一个棋子赋予「渎死」：
- * 立刻按原先生之印规则复苏己方一个棋子；为自己与新复苏的棋子赋予 2 回合初始之护。
+ * 立刻按标准生之印的复苏规则（reviveOne）复苏己方一个棋子；
+ * 为自己与新复苏的棋子赋予 2 回合初始之护。
  */
 export function applyDesecration(piece) {
     const existing = findDesecrationEffect(piece);
     if (existing)
         endDesecration(piece, existing);
-    const effect = new StatusEffect("渎死", DESECRATION_ID, "每轮为周围受伤的己方棋子回复生命；可挡下一次致死伤害", [], null, Infinity, null);
+    const effect = new StatusEffect("渎死", DESECRATION_ID, DESECRATION_DESCRIPTION, [], null, Infinity, null, DESECRATION_FULL_DESCRIPTION);
     effect.extra = { taken: 0 };
     effect.setTickAction(new DesecrationTickAction());
     piece.pushEffects(effect);
@@ -274,9 +282,9 @@ export function castBathOfFire(team, rawPosition) {
 /* ------------------------------ 卡牌「渎死之人」 ------------------------------ */
 export class DesecrationPersonCard extends ActionCard {
     constructor() {
-        super("渎死之人", DESECRATION_CARD_ID, "选择棋盘上的一个格点，执行「浴火」。", "选择棋盘上的一个格点，执行「浴火」：驱逐占用此处的棋子到最近的空闲格点；" +
-            "对附近的棋子造成 1500 点魔法伤害（至多降到生命上限的 5%，己方伤害降低 80%）；" +
-            "按该格初始棋子类型在此处复苏一个己方棋子（将/帅或空初始格不复苏）。" +
+        super("渎死之人", DESECRATION_CARD_ID, "在死亡面前浴火重生之人……", "选择棋盘上的一个格点，执行「浴火」：把占用此处的棋子驱逐到最近的空闲格点；" +
+            "对附近（切比雪夫距离 1）的棋子造成 1500 点魔法伤害（至多把生命值降到上限的 5%，对己方棋子的伤害降低 80%）；" +
+            "按该格的初始棋子类型在此处复苏一个己方棋子（将/帅或空初始格不复苏，可超过原棋子数）。" +
             "若复苏成功，立即为其赋予「渎死」。");
     }
     onApply() {
