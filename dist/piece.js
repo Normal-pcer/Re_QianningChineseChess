@@ -20,6 +20,8 @@ import { DefaultPieceMovingStrategy, DefaultPieceAttackingStrategy, DefaultPiece
 import { Serializable, TypeRegistry } from "./serialize.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 import { runPreDamageHooks } from "./damageEvents.js";
+import { renderPieceGlimmers } from "./pieceGlimmer.js";
+import { renderBlightField } from "./blightField.js";
 /**
  * 伤害浮动范围。伤害浮动在暴击之后结算，会影响Damage对象的amount属性。
  * 0.02表示伤害浮动会造成原始伤害的98%到102%。
@@ -272,6 +274,8 @@ class Piece {
      * TODO 拆分不同流程至不同函数
      */
     draw() {
+        // 「凋零」场地特效画在所有棋子下方，按当前全部棋子的状态重绘。
+        renderBlightField(pieces);
         if (this.dead || !this.htmlElement)
             return;
         else
@@ -285,20 +289,11 @@ class Piece {
         this.statusEffects = this.statusEffects.filter((effect) => effect.available);
         // 效果过期或被移除时，自动收起对应的完整描述。
         descriptionPanel.refresh();
-        const hasEffect = this.statusEffects.some((effect) => effect.available);
-        const allNegative = hasEffect && this.statusEffects.every((effect) => effect.isNegative());
-        if (allNegative) {
-            this.htmlElement.classList.remove("has-effect");
-            this.htmlElement.classList.add("has-negative-effect");
-        }
-        else if (hasEffect) {
-            this.htmlElement.classList.add("has-effect");
-            this.htmlElement.classList.remove("has-negative-effect");
-        }
-        else {
-            this.htmlElement.classList.remove("has-effect");
-            this.htmlElement.classList.remove("has-negative-effect");
-        }
+        // 浮光效果：正/负面普通效果与特殊效果各自独立叠加，统一在 pieceGlimmer.ts 里按效果归类。
+        renderPieceGlimmers(this);
+        // 清理旧版单层金边 / 红边类名（已由浮光效果取代）。
+        this.htmlElement.classList.remove("has-effect");
+        this.htmlElement.classList.remove("has-negative-effect");
     }
     /**
      * 添加状态效果。
@@ -434,6 +429,7 @@ class Piece {
         }
         this.position = new Position(-10, -10, true);
         this.dead = true;
+        renderBlightField(pieces);
         // 胜负判定交给各个入口页面处理（多人对战显示胜者，人机对战停止 AI 行动）
         if (this.type === PieceType.Master)
             emitGameOver(Team.enemy(this.team));

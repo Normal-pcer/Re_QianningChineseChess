@@ -61,6 +61,22 @@ export function recall() {
     restoreFrom({ ...snapshot, round: targetRound });
 }
 /**
+ * 调试模式：直接回到某一回合开始时（利用悔棋存档栈逐级回退）。
+ * 目标回合的快照必须还在栈里；成功时更晚的快照会一并丢弃。
+ */
+export function restoreRound(targetRound) {
+    if (!Number.isInteger(targetRound) || targetRound < 0)
+        return false;
+    if (targetRound >= world.round)
+        return false;
+    if (targetRound >= saves.length)
+        return false;
+    saves.length = targetRound + 1;
+    const snapshot = saves[targetRound];
+    restoreFrom({ ...snapshot, round: targetRound });
+    return true;
+}
+/**
  * 把当前状态存储到 LocalStorage 中
  */
 export function storeSave() {

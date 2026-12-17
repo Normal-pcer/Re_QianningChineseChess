@@ -28,6 +28,11 @@ import { Serializable, TypeRegistry } from "./serialize.js";
 import { TriggerManager, DamageTrigger, Trigger, registerTriggerCodec } from "./trigger.js";
 import { Vector2 } from "./vector.js";
 
+/** 卡牌稀有度。传奇卡会获得专属的流动光效与配色（目前仍由生/死之印结算发放）。 */
+export type CardRarity = "common" | "legendary";
+/** 传奇卡的视觉主题，决定光效配色；后续新增传奇卡在此扩展。 */
+export type CardTheme = "desecration" | "devour" | "none";
+
 /**
  * 行为卡。
  * 在使用时调用 onApply() 方法。
@@ -42,15 +47,28 @@ export abstract class ActionCard extends Serializable {
      * 为 null 时不展示额外文本框——大多数卡牌都属于这种情况。
      */
     readonly fullDescription: string | null;
+    /** 稀有度，默认普通卡。 */
+    readonly rarity: CardRarity;
+    /** 传奇卡的配色主题，普通卡为 "none"。 */
+    readonly theme: CardTheme;
     private enabled: boolean = true;
 
     abstract onApply(): void;
-    constructor(name: string, id: string, description: string, fullDescription: string | null = null) {
+    constructor(
+        name: string,
+        id: string,
+        description: string,
+        fullDescription: string | null = null,
+        rarity: CardRarity = "common",
+        theme: CardTheme = "none"
+    ) {
         super();
         this.name = name;
         this.id = id;
         this.description = description;
         this.fullDescription = fullDescription;
+        this.rarity = rarity;
+        this.theme = theme;
     }
 
     apply() {

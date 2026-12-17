@@ -186,6 +186,26 @@
                     <span id="store-button">存档<span style="color: gray">(测试功能)</span></span>
                     <span id="load-button">读档<span style="color: gray">(测试功能)</span></span>
                 </div>
+                <div id="debug-panel" style="display: none">
+                    <div class="debug-title">调试模式（?debug）</div>
+                    <div class="debug-row">
+                        <label for="debug-round-input">跳到回合</label>
+                        <input id="debug-round-input" type="number" min="0" step="1" value="0" />
+                        <button id="debug-jump-button" type="button">跳转</button>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-skip-button" type="button" title="当前行动方直接结束回合，生之印等规则照常结算">跳过这个回合</button>
+                        <span class="debug-hint">跳转 = 连续跳过多个回合</span>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-move-button" type="button">自由移动：关</button>
+                        <button id="debug-kill-button" type="button">杀死棋子：关</button>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-cancel-button" type="button">恢复正常操作</button>
+                    </div>
+                    <div id="debug-status"></div>
+                </div>
                 <div id="round-tip" style="display: none">
                     <span>red</span> 正在行动
                 </div>

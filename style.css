@@ -87,6 +87,18 @@ body {
     width: 100%;
 }
 
+/* 「凋零」场地特效：位于棋盘背景之上、棋子之下（由 blightField.ts 动态插入 #pieces 前） */
+.blight-field-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    z-index: 0;
+}
+
 .piece {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -117,12 +129,42 @@ body {
     transform: translate(-50%, -50%) scale(1.1);
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
 }
-.piece.has-effect {
-    box-shadow: 0 0 15px rgba(255, 215, 0, 0.5) !important;
+/* ================= 棋子浮光效果（可叠加） =================
+   由 pieceGlimmer.ts 在棋子内渲染 .piece-glimmer-layer 与 canvas：
+   波浪带沿棋子圆形边缘游走，幅度 / 带宽 / 段数 / 速度在 GLIMMER_SPECS 中配置。 */
+.piece > .piece-name,
+.piece > svg {
+    position: relative;
+    z-index: 2;
 }
-.piece.has-negative-effect {
-    box-shadow: 0 0 15px rgba(255, 10, 0, 0.5) !important;
+
+.piece > svg {
+    pointer-events: none;
 }
+
+/* 比棋子外框大近一圈，容纳绘制在黑圈之外的波浪与发光（与 pieceGlimmer.ts 的 LAYER_SCALE 对应） */
+.piece-glimmer-layer {
+    position: absolute;
+    inset: -48%;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+}
+
+/* 每个生效的浮光保留一个语义标记（便于调试 / 测试），真实画面由 canvas 绘制 */
+.piece-glimmer {
+    display: none;
+}
+
+.piece-glimmer-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
 
 .black-piece span {
     color: black;
@@ -285,6 +327,258 @@ body {
     left: 0;
     right: 0;
     text-align: center;
+}
+
+/* ================= 传奇卡：专属配色与流动光效 =================
+   卡牌通过 player.ts 渲染出 .legendary + .legendary-<主题> 类名。
+   新增传奇卡时：在 ActionCard 构造参数里指定稀有度与主题，并在此补一组 -- 主题样式。 */
+.action-card-frame.legendary {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-width: 2px;
+    animation: legendary-breathe 4.2s ease-in-out infinite;
+}
+
+.action-card-frame.legendary > * {
+    position: relative;
+    z-index: 2;
+}
+
+/* 流动光层：缓慢旋转的彩色光晕，柔化后铺满卡面 */
+.action-card-frame.legendary::before {
+    content: "";
+    position: absolute;
+    inset: -60%;
+    z-index: 0;
+    border-radius: 50%;
+    filter: blur(9px);
+    animation: legendary-swirl 7s linear infinite;
+}
+
+/* 扫过卡面的高光带 */
+.action-card-frame.legendary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    animation: legendary-sheen 3.8s ease-in-out infinite;
+}
+
+@keyframes legendary-swirl {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes legendary-sheen {
+    0% {
+        transform: translateX(-130%) skewX(-18deg);
+        opacity: 0;
+    }
+    18% {
+        opacity: 1;
+    }
+    62% {
+        opacity: 1;
+    }
+    100% {
+        transform: translateX(130%) skewX(-18deg);
+        opacity: 0;
+    }
+}
+
+@keyframes legendary-breathe {
+    0%,
+    100% {
+        filter: brightness(1);
+    }
+    50% {
+        filter: brightness(1.08);
+    }
+}
+
+/* ---------- 渎死之人：五彩斑斓的白 + 彩色色散 ---------- */
+.action-card-frame.legendary-desecration {
+    background:
+        radial-gradient(
+            circle at 28% 18%,
+            rgba(255, 255, 255, 0.98) 0%,
+            rgba(255, 255, 255, 0.82) 32%,
+            rgba(255, 255, 255, 0.35) 64%,
+            rgba(244, 240, 255, 0.18) 100%
+        ),
+        linear-gradient(135deg, #ffffff 0%, #f3eeff 22%, #e8f6ff 46%, #fff4ec 70%, #ffffff 100%);
+    border-color: rgba(255, 255, 255, 0.95);
+    box-shadow:
+        0 0 6px rgba(255, 255, 255, 0.95),
+        0 0 14px rgba(180, 200, 255, 0.75),
+        -2px 0 8px rgba(255, 110, 110, 0.35),
+        2px 0 8px rgba(90, 170, 255, 0.4),
+        0 2px 10px rgba(170, 120, 255, 0.4);
+    animation:
+        legendary-breathe 4.2s ease-in-out infinite,
+        desecration-dispersion 5.2s ease-in-out infinite;
+}
+
+.action-card-frame.legendary-desecration::before {
+    background: conic-gradient(
+        from 0deg,
+        rgba(255, 205, 220, 0.6),
+        rgba(255, 238, 180, 0.55),
+        rgba(190, 255, 215, 0.55),
+        rgba(165, 225, 255, 0.6),
+        rgba(200, 180, 255, 0.6),
+        rgba(255, 180, 215, 0.6),
+        rgba(255, 205, 220, 0.6)
+    );
+    opacity: 0.55;
+    animation-duration: 9s;
+}
+
+.action-card-frame.legendary-desecration::after {
+    background: linear-gradient(
+        105deg,
+        transparent 32%,
+        rgba(255, 255, 255, 0.92) 50%,
+        transparent 68%
+    );
+}
+
+.action-card-frame.legendary-desecration .action-card-title {
+    color: #2b2740;
+    text-shadow:
+        -1px 0 0 rgba(255, 90, 120, 0.6),
+        1px 0 0 rgba(80, 190, 255, 0.6),
+        0 0 6px rgba(255, 255, 255, 0.9);
+    animation: desecration-aberration 3.6s ease-in-out infinite;
+}
+
+.action-card-frame.legendary-desecration .action-card-description {
+    color: #5f5a78;
+}
+
+@keyframes desecration-dispersion {
+    0%,
+    100% {
+        box-shadow:
+            0 0 6px rgba(255, 255, 255, 0.95),
+            0 0 14px rgba(180, 200, 255, 0.75),
+            -2px 0 8px rgba(255, 110, 110, 0.35),
+            2px 0 8px rgba(90, 170, 255, 0.4),
+            0 2px 10px rgba(170, 120, 255, 0.4);
+    }
+    50% {
+        box-shadow:
+            0 0 8px rgba(255, 255, 255, 1),
+            0 0 20px rgba(200, 220, 255, 0.9),
+            -4px 0 12px rgba(255, 140, 180, 0.65),
+            4px 0 12px rgba(80, 200, 255, 0.7),
+            0 -2px 12px rgba(180, 255, 200, 0.55),
+            0 2px 14px rgba(190, 130, 255, 0.65);
+    }
+}
+
+@keyframes desecration-aberration {
+    0%,
+    100% {
+        text-shadow:
+            -1px 0 0 rgba(255, 90, 120, 0.6),
+            1px 0 0 rgba(80, 190, 255, 0.6),
+            0 0 6px rgba(255, 255, 255, 0.9);
+    }
+    50% {
+        text-shadow:
+            -2px 0 0 rgba(255, 140, 80, 0.75),
+            2px 0 0 rgba(90, 220, 255, 0.75),
+            0 0 8px rgba(255, 255, 255, 1);
+    }
+}
+
+/* ---------- 噬生之人：暗红与紫 ---------- */
+.action-card-frame.legendary-devour {
+    background:
+        radial-gradient(circle at 25% 15%, #6a1238 0%, #3a0b2a 40%, #1c0520 75%, #12031a 100%);
+    border-color: #c9366b;
+    color: #ffe3ee;
+    box-shadow:
+        0 0 6px rgba(255, 40, 90, 0.55),
+        0 0 14px rgba(130, 40, 220, 0.45),
+        inset 0 0 10px rgba(120, 20, 80, 0.5);
+    animation:
+        legendary-breathe 3.6s ease-in-out infinite,
+        devour-pulse 3.2s ease-in-out infinite;
+}
+
+.action-card-frame.legendary-devour::before {
+    background: conic-gradient(
+        from 90deg,
+        #ff1f4b,
+        #6b1030,
+        #8a2cff,
+        #3a0a4d,
+        #ff2d55,
+        #b01a6a,
+        #5b1bb8,
+        #ff1f4b
+    );
+    opacity: 0.55;
+    filter: blur(10px);
+    animation-duration: 6s;
+}
+
+.action-card-frame.legendary-devour::after {
+    background: linear-gradient(
+        105deg,
+        transparent 32%,
+        rgba(255, 120, 160, 0.55) 50%,
+        transparent 68%
+    );
+}
+
+.action-card-frame.legendary-devour .action-card-title {
+    color: #fff0f5;
+    animation: devour-title-glow 2.8s ease-in-out infinite;
+}
+
+.action-card-frame.legendary-devour .action-card-description {
+    color: #e7b6d4;
+}
+
+@keyframes devour-pulse {
+    0%,
+    100% {
+        box-shadow:
+            0 0 6px rgba(255, 40, 90, 0.55),
+            0 0 14px rgba(130, 40, 220, 0.45),
+            inset 0 0 10px rgba(120, 20, 80, 0.5);
+    }
+    50% {
+        box-shadow:
+            0 0 12px rgba(255, 50, 100, 0.9),
+            0 0 26px rgba(150, 60, 255, 0.75),
+            inset 0 0 16px rgba(160, 30, 100, 0.7);
+    }
+}
+
+@keyframes devour-title-glow {
+    0%,
+    100% {
+        text-shadow:
+            0 0 4px rgba(255, 70, 110, 0.9),
+            0 0 10px rgba(170, 60, 255, 0.8),
+            0 0 18px rgba(255, 20, 80, 0.45);
+    }
+    50% {
+        text-shadow:
+            0 0 6px rgba(255, 90, 130, 1),
+            0 0 14px rgba(190, 80, 255, 0.95),
+            0 0 24px rgba(255, 20, 80, 0.65);
+    }
 }
 
 .action-cards-list {
@@ -493,8 +787,7 @@ body {
     }
 }
 
-/* 被选中的棋子亮起金光（用 filter 而不是 box-shadow，
-   避免被 .has-effect 的 !important 阴影盖掉） */
+/* 被选中的棋子亮起金光（用 filter 而不是 box-shadow，避免盖掉棋子自身的阴影与浮光层） */
 .piece.mark-granting {
     animation: life-mark-glow 420ms ease-in-out infinite alternate;
     z-index: 4;
@@ -600,6 +893,65 @@ body {
 /* 复苏的棋子先藏起来，印记转完再登场（.piece 自带 transition: 0.3s，会自动淡入） */
 .piece.piece-reviving {
     opacity: 0;
+}
+
+/* ================= 「渎死之人」浴火演出 ================= */
+
+/* 粒子舞台：铺在特效层上，坐标与 life-mark-fx 一致 */
+.desecration-fx {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 19;
+}
+
+.desecration-fx-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+/* 演出期间被藏起来的棋子（驱逐、复苏前）：不做过渡，直接消失 */
+.piece.desecration-piece-hidden {
+    opacity: 0 !important;
+    transition: none !important;
+}
+
+/* 淡入：复苏棋子登场 / 驱逐棋子在目的地出现 */
+.piece.desecration-fade-in {
+    animation: desecration-fade-in 300ms ease-out both;
+}
+
+.piece.desecration-fade-in-fast {
+    animation-duration: 150ms;
+}
+
+@keyframes desecration-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* 驱逐时留在原位置的残影 */
+.desecration-piece-ghost {
+    pointer-events: none;
+    transition: none !important;
+    animation: desecration-fade-out 150ms ease-in both;
+}
+
+@keyframes desecration-fade-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
 }
 
 /* ================= 教程：左下角入口 + 弹窗 ================= */
@@ -819,7 +1171,7 @@ body {
     color: #7a5b1e;
 }
 
-/* 多人对战：实验性功能名牌 */
+/* ================= 多人对战：实验性功能名牌 ================= */
 #experimental-badge {
     margin: 8px 12px 4px;
     padding: 6px 10px;
@@ -831,4 +1183,48 @@ body {
     text-align: center;
     line-height: 1.4;
     word-break: break-word;
+}
+
+/* ================= 多人对战：URL 调试模式面板（?debug） ================= */
+#debug-panel {
+    margin: 8px 12px 4px;
+    padding: 8px 10px;
+    border: 2px dashed #b04a2f;
+    border-radius: 6px;
+    background-color: #fff3ee;
+    color: #5a2414;
+    font-size: 0.9em;
+    line-height: 1.5;
+}
+#debug-panel .debug-title {
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+#debug-panel .debug-row {
+    margin: 4px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+#debug-panel input[type="number"] {
+    width: 4.5em;
+}
+#debug-panel button {
+    cursor: pointer;
+    font-size: 0.95em;
+}
+#debug-panel .debug-hint {
+    color: #7a3a22;
+    font-size: 0.9em;
+}
+#debug-panel button.debug-active {
+    font-weight: bold;
+    border-color: #b04a2f;
+    background-color: #ffd9c9;
+}
+#debug-status {
+    margin-top: 4px;
+    color: #7a3a22;
+    word-break: break-all;
 }

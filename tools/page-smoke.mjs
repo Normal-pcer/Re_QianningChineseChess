@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const page = (process.argv[2] ?? "ai").toLowerCase();
 const experimental = process.argv.includes("--experimental");
+const debug = process.argv.includes("--debug");
 const EXPERIMENTAL_KEY = "qianning.experimental.v1";
 const EXPERIMENTAL_ID = "lifeDeathMarks";
 
@@ -155,7 +156,7 @@ globalThis.localStorage = {
         this.store.delete(key);
     },
 };
-globalThis.location = { reload() {} };
+globalThis.location = { reload() {}, search: debug ? "?debug" : "" };
 if (experimental) globalThis.localStorage.setItem(EXPERIMENTAL_KEY, "1");
 
 /* ------------------------- 断言工具 ------------------------- */
@@ -187,6 +188,22 @@ window.onload();
 check(pieces.length === 32, `棋盘上初始化了 ${pieces.length} 个棋子（期望 32）`);
 check(roundModule.round === 0, `开局回合数为 ${roundModule.round}（期望 0）`);
 check(roundModule.getCurrentTeam() === "red", `开局行动方为 ${roundModule.getCurrentTeam()}（期望 red）`);
+
+// 调试模式只在多人模式带 ?debug 时出现；没有开关时面板保持隐藏。
+if (page === "multiplayer") {
+    const debugPanel = elementById("debug-panel");
+    if (debug) {
+        check(debugPanel.style.display === "block", "带 ?debug 打开多人模式时显示调试面板");
+        check(
+            elementById("debug-move-button").innerText.includes("自由移动") &&
+                elementById("debug-kill-button").innerText.includes("杀死棋子") &&
+                typeof elementById("debug-skip-button").onclick === "function",
+            "调试面板按钮已初始化（含「跳过这个回合」）"
+        );
+    } else {
+        check(debugPanel.style.display !== "block", "没带 ?debug 时不显示调试面板");
+    }
+}
 
 // 实验性功能只由多人模式读取：开关开启时，仅 multiplayer 启用生/死之印实验并显示名牌；
 // 人机模式即使 localStorage 里留着开启状态，也仍按标准规则运行。

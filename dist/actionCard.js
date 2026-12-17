@@ -34,13 +34,19 @@ export class ActionCard extends Serializable {
      * 为 null 时不展示额外文本框——大多数卡牌都属于这种情况。
      */
     fullDescription;
+    /** 稀有度，默认普通卡。 */
+    rarity;
+    /** 传奇卡的配色主题，普通卡为 "none"。 */
+    theme;
     enabled = true;
-    constructor(name, id, description, fullDescription = null) {
+    constructor(name, id, description, fullDescription = null, rarity = "common", theme = "none") {
         super();
         this.name = name;
         this.id = id;
         this.description = description;
         this.fullDescription = fullDescription;
+        this.rarity = rarity;
+        this.theme = theme;
     }
     apply() {
         this.onApply();

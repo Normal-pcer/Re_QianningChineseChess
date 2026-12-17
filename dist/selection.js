@@ -16,6 +16,10 @@ const returnSelf = (obj) => obj;
  * 正在进行的选择器。
  */
 var currentSelection = null;
+let debugClickHandler = null;
+export function setDebugClickHandler(handler) {
+    debugClickHandler = handler;
+}
 /**
  * 用于监听棋子的点击事件。
  * 将在棋子的eventListener中调用。见Piece.init函数(piece.ts)
@@ -331,6 +335,8 @@ export function onPieceClick(piece) {
     // 演出（生之印的赋予 / 结算）与教程弹窗期间不接受操作。
     if (isInteractionLocked())
         return false;
+    if (debugClickHandler?.onPieceClick?.(piece))
+        return true;
     if (PieceClickListener != null) {
         return PieceClickListener(piece);
     }
@@ -339,6 +345,8 @@ export function onPieceClick(piece) {
 export function onGameboardClick(pos) {
     if (isInteractionLocked())
         return false;
+    if (debugClickHandler?.onGameboardClick?.(pos))
+        return true;
     if (GameboardClickListener != null) {
         return GameboardClickListener(pos);
     }

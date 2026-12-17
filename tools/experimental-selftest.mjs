@@ -287,6 +287,13 @@ check(redReward !== undefined && redReward.granted === false && tickFull?.reward
 check(listCardPoolIds().includes("desecrationPerson") && listCardPoolIds().includes("devourPerson"), "两张特殊卡存在于卡池（权重 0）");
 resetBoard();
 const devourCard = createActionCard("devourPerson");
+const desecrationCard = createActionCard("desecrationPerson");
+check(
+    desecrationCard.rarity === "legendary" && desecrationCard.theme === "desecration",
+    "「渎死之人」是传奇卡（五彩白主题）"
+);
+check(devourCard.rarity === "legendary" && devourCard.theme === "devour", "「噬生之人」是传奇卡（暗红紫主题）");
+check(createActionCard("test").rarity === "common", "普通卡仍为普通稀有度");
 getPlayerFromTeam(getCurrentTeam()).actionCards.push(devourCard);
 devourCard.apply();
 check(selection.getCurrentSelection()?.current?.type === "piece", "噬生之人进入选棋子状态");
@@ -884,6 +891,52 @@ resetBoard();
     check(restored !== undefined && findEffect(restored, DEVOUR_ID)?.level === 2, "读档还原噬生 II");
     check(restored !== undefined && findEffect(restored, BLIGHT_ID)?.level === 3, "读档还原凋零等级");
     check(currentWorld().markKind === "death", `读档还原印记轮换状态（${currentWorld().markKind}）`);
+}
+
+/* ============================== 6. 浮光 ============================== */
+
+out("\n=== 6. 棋子浮光效果：普通金/红可叠加，特殊浮光更大 ===");
+resetBoard();
+{
+    const { collectGlimmerKeys, GLIMMER_SPECS } = await import(moduleUrl("pieceGlimmer.js"));
+    const { StatusEffect } = await import(moduleUrl("effect.js"));
+    const target = alive(Team.Red, "horse");
+    const findLayer = () => target.htmlElement?.querySelector?.(".piece-glimmer-layer") ?? null;
+    const layerHtml = () => String(findLayer()?.innerHTML ?? "");
+    cleanPiece(target);
+    check(collectGlimmerKeys(target).length === 0 && findLayer() === null, "无状态效果时没有浮光层");
+    target.pushEffects(new StatusEffect("测试增益", "testBuff", "", [], null, Infinity, null));
+    check(
+        collectGlimmerKeys(target).join(",") === "gold" && layerHtml().includes("piece-glimmer-gold"),
+        "正面效果渲染金色小浮光"
+    );
+    target.pushEffects(new StatusEffect("测试减益", "testDebuff", "", [], null, Infinity, null).setNegative());
+    check(
+        collectGlimmerKeys(target).join(",") === "gold,red" &&
+            layerHtml().includes("piece-glimmer-gold") &&
+            layerHtml().includes("piece-glimmer-red"),
+        "正面与负面浮光同时存在、可叠加"
+    );
+    applyDevour(target, 2, null);
+    applyBlight(target, 2, currentWorld().round + 9);
+    target.pushEffects(new StatusEffect("渎死", "desecration", "", [], null, Infinity, null));
+    const keys = collectGlimmerKeys(target);
+    check(
+        keys.includes("desecration") && keys.includes("devour") && keys.includes("blight"),
+        "渎死 / 噬生 / 凋零各自映射到专属浮光"
+    );
+    check(
+        layerHtml().includes("piece-glimmer-desecration") &&
+            layerHtml().includes("piece-glimmer-devour") &&
+            layerHtml().includes("piece-glimmer-blight") &&
+            layerHtml().includes("piece-glimmer-complex"),
+        "特殊浮光渲染为复杂浮光"
+    );
+    const amp = (key) => parseFloat(GLIMMER_SPECS[key].amplitude);
+    check(
+        amp("desecration") > amp("gold") && amp("devour") > amp("red") && amp("blight") > amp("gold"),
+        "特殊浮光的波浪幅度大于普通的金边 / 红边"
+    );
 }
 
 /* ============================== 结果 ============================== */

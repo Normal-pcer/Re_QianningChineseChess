@@ -16,20 +16,28 @@ export function _setRound(r) {
     newRound();
 }
 export function nextRound() {
+    skipRound();
+}
+/**
+ * 跳过当前回合：直接进入下一回合，规则照常结算（延迟计划、生之印的赋予与结算、
+ * 状态效果持续动作、实验规则）。相当于当前行动方什么都没做就结束回合。
+ * 调试模式的「跳过这个回合」和「跳到回合」都走这里。
+ */
+export function skipRound(options = {}) {
     saveCurrent();
     setWorldRound(round + 1);
-    newRound();
+    newRound(options);
 }
 /**
  * 推进一回合的规则：到期的延迟计划、生之印结算与赋予、状态效果的持续动作、
  * 顺手清理失效修饰器。不碰任何界面。
  */
-export function runRoundRules() {
+export function runRoundRules(options = {}) {
     runAllSchedules();
     // 「生之印」的赋予与结算。规则同步算完，演出异步播放：
     // 演出期间会锁住操作，但不会阻塞逻辑。
     const lifeMarkResult = tickLifeMarks(round);
-    if (lifeMarkResult !== null)
+    if (lifeMarkResult !== null && options.animateLifeMarks !== false)
         void playLifeMarkSequence(lifeMarkResult);
     pieces.forEach((p) => {
         // 执行状态效果持续动作。遍历副本：持续动作可能结束效果（例如渎死触发结束），
@@ -73,9 +81,9 @@ export function renderWorld() {
 /**
  * 新的一轮次开始：先算规则，再整体渲染，最后通知订阅者（例如 AI 自动行动）。
  */
-export function newRound() {
+export function newRound(options = {}) {
     console.log(`Round ${round}`);
-    runRoundRules();
+    runRoundRules(options);
     renderWorld();
     // 通知订阅者（例如人机对战需要在 AI 回合自动行动）
     emitTurnChange({ round, team: getCurrentTeam() });
@@ -85,5 +93,18 @@ export function getCurrentTeam() {
 }
 export function setRound(r) {
     setWorldRound(r);
+}
+/**
+ * 连续跳过多个回合直到 target（含 target 的规则结算）：等价于反复调用 skipRound。
+ * 每个被越过的回合仍然照常存档并执行回合规则，只是只在最后一回合播放生之印演出，
+ * 避免一次跳过很多回合时演出重叠。仅供调试模式使用。
+ */
+export function advanceToRound(target) {
+    if (!Number.isInteger(target) || target < round)
+        return false;
+    while (round < target) {
+        skipRound({ animateLifeMarks: round + 1 === target });
+    }
+    return true;
 }
 //# sourceMappingURL=round.js.map

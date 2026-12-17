@@ -12,6 +12,7 @@ import { DamageType } from "./damageType.js";
 import { isInteractionLocked } from "./interactionLock.js";
 import { setRound } from "./round.js";
 import { initExperimental } from "./experimental.js";
+import { initDebugMode } from "./debugMode.js";
 
 // 初始化模块
 initGameModules();
@@ -44,6 +45,9 @@ window.onload = () => {
     // 放置棋子、绑定棋盘点击、初始化棋子与初始之护、建立起始存档
     setupGame({ onBoardClick: (position) => Selection.onGameboardClick(position) });
     registerResizeHandler();
+
+    // URL 调试模式（?debug）：只给多人对战提供跳回合 / 自由移动 / 杀死棋子的测试工具
+    initDebugMode();
 
     // 作弊框相关内容
     let submit_cheating = document.getElementById("submit-cheating");

@@ -20,8 +20,13 @@
 
 import { ActionCard, registerActionCardType } from "./actionCard.js";
 import { returnCardById } from "./cardLooting.js";
-import { Damage } from "./damage.js";
+import { Damage, setDamageNumbersSuppressed } from "./damage.js";
 import { DamageType } from "./damageType.js";
+import {
+    BathOfFireAnimationResult,
+    canPlayDesecrationAnimation,
+    playBathOfFireAnimation,
+} from "./desecrationAnimation.js";
 import { registerDamageAppliedHook, registerPreDamageHook } from "./damageEvents.js";
 import {
     registerTickActionFactory,
@@ -222,7 +227,7 @@ const DESECRATION_FULL_DESCRIPTION =
  * 立刻按标准生之印的复苏规则（reviveOne）复苏己方一个棋子；
  * 为自己与新复苏的棋子赋予 2 回合初始之护。
  */
-export function applyDesecration(piece: Piece) {
+export function applyDesecration(piece: Piece): { piece: Piece; spot: Position } | null {
     const existing = findDesecrationEffect(piece);
     if (existing) endDesecration(piece, existing);
 
@@ -246,6 +251,7 @@ export function applyDesecration(piece: Piece) {
         giveInitialProtection(revived.piece, REVIVE_PROTECTION_ROUNDS);
     }
     renderDesecrationIndicators(piece);
+    return revived === null ? null : { piece: revived.piece, spot: revived.spot };
 }
 
 /** 渎死本身没有独立图标；重新绘制棋子与描述即可。 */
@@ -308,17 +314,41 @@ registerDamageAppliedHook(({ target, damage, actualLoss }) => {
 /**
  * 在指定格点执行一次「浴火」。team 是卡牌使用者阵营。
  */
+function screenPointOf(position: Position): { x: number; y: number } | null {
+    try {
+        const x = position.screenX;
+        const y = position.screenY;
+        return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+    } catch {
+        return null;
+    }
+}
+
 export function castBathOfFire(team: string, rawPosition: Position) {
     const grid = rawPosition.integerGrid();
     if (grid.x < 0 || grid.x > 8 || grid.y < 0 || grid.y > 9) return;
+
+    // 演出只负责复盘：规则照旧同步算完，同时顺手记下演出需要的数据。
+    const animate = canPlayDesecrationAnimation();
+    const result: BathOfFireAnimationResult = {
+        expel: null,
+        fire: null,
+        firstRevive: null,
+        secondRevive: null,
+    };
 
     // 1. 驱逐占用此处的棋子到最近的空闲格点。
     const occupant = livePieceAt(grid);
     if (occupant !== null) {
         const empty = nearestEmptyGrid(grid);
         if (empty !== null) {
+            const from = animate ? screenPointOf(grid) : null;
+            const to = animate ? screenPointOf(empty) : null;
             occupant.position = empty;
             occupant.draw();
+            if (from !== null && to !== null) {
+                result.expel = { piece: occupant, from, to };
+            }
         }
     }
 
@@ -326,30 +356,66 @@ export function castBathOfFire(team: string, rawPosition: Position) {
     const targets = pieces.filter(
         (piece) => !piece.dead && piece.position.chebyshevDistance(grid) <= 1
     );
-    for (const target of targets) {
-        if (target.dead) continue;
-        const amount = target.team === team ? FIRE_DAMAGE * FIRE_FRIENDLY_SCALE : FIRE_DAMAGE;
-        const damage = new Damage(DamageType.Magic, amount, null, target);
-        damage.withHealthFloor(FIRE_HEALTH_FLOOR_RATIO);
-        if (damage.realAmount <= 0) continue;
-        damage.apply();
+    const hits: Array<{ x: number; y: number; amount: number }> = [];
+    const gridPoint = animate ? screenPointOf(grid) : null;
+
+    // 有演出时先压住即时飘字，等火焰扫到目标再由演出补播。
+    if (animate) setDamageNumbersSuppressed(true);
+    try {
+        for (const target of targets) {
+            if (target.dead) continue;
+            const amount = target.team === team ? FIRE_DAMAGE * FIRE_FRIENDLY_SCALE : FIRE_DAMAGE;
+            const damage = new Damage(DamageType.Magic, amount, null, target);
+            damage.withHealthFloor(FIRE_HEALTH_FLOOR_RATIO);
+            const realAmount = damage.realAmount;
+            if (realAmount <= 0) continue;
+            const hitPoint = animate ? screenPointOf(target.position) : null;
+            damage.apply();
+            if (hitPoint !== null) {
+                hits.push({ x: hitPoint.x, y: hitPoint.y, amount: Math.round(realAmount) });
+            }
+        }
+    } finally {
+        if (animate) setDamageNumbersSuppressed(false);
+    }
+    if (gridPoint !== null) {
+        result.fire = { center: gridPoint, targets: hits };
     }
 
     // 3. 按该格初始棋子类型复苏己方棋子；将/帅或空初始格不复苏。
     const type = initialPieceTypeAt(grid);
-    if (type === null || type === PieceType.Master) return;
-
-    const fallen = pieces.find(
-        (piece) => piece.dead && piece.team === team && piece.type === type
-    );
-    const revived = fallen ?? spawnPiece(team, type, grid);
-    if (fallen !== undefined) {
-        revivePieceAt(fallen, grid);
-    } else if (revived.htmlElement !== null) {
-        revived.draw();
+    if (type !== null && type !== PieceType.Master) {
+        const fallen = pieces.find(
+            (piece) => piece.dead && piece.team === team && piece.type === type
+        );
+        const revived = fallen ?? spawnPiece(team, type, grid);
+        if (fallen !== undefined) {
+            revivePieceAt(fallen, grid);
+        } else if (revived.htmlElement !== null) {
+            revived.draw();
+        }
+        if (!revived.dead) {
+            // spawnPiece 不会 dead；这里只是防御
+            const secondRevive = applyDesecration(revived);
+            if (animate) {
+                const firstPoint = screenPointOf(grid);
+                if (firstPoint !== null) {
+                    result.firstRevive = { piece: revived, spot: firstPoint };
+                }
+                if (secondRevive !== null) {
+                    const secondPoint = screenPointOf(secondRevive.spot);
+                    if (secondPoint !== null) {
+                        result.secondRevive = {
+                            piece: secondRevive.piece,
+                            spot: secondPoint,
+                        };
+                    }
+                }
+            }
+        }
     }
-    if (revived.dead) return; // spawnPiece 不会 dead；这里只是防御
-    applyDesecration(revived);
+
+    if (animate) void playBathOfFireAnimation(result);
 }
 
 /* ------------------------------ 卡牌「渎死之人」 ------------------------------ */
@@ -363,7 +429,9 @@ export class DesecrationPersonCard extends ActionCard {
             "选择棋盘上的一个格点，执行「浴火」：把占用此处的棋子驱逐到最近的空闲格点；" +
                 "对附近（切比雪夫距离 1）的棋子造成 1500 点魔法伤害（至多把生命值降到上限的 5%，对己方棋子的伤害降低 80%）；" +
                 "按该格的初始棋子类型在此处复苏一个己方棋子（将/帅或空初始格不复苏，可超过原棋子数）。" +
-                "若复苏成功，立即为其赋予「渎死」。"
+                "若复苏成功，立即为其赋予「渎死」。",
+            "legendary",
+            "desecration"
         );
     }
 

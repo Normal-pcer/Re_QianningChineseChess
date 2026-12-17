@@ -253,7 +253,7 @@ export class DevourPersonCard extends ActionCard {
         super("噬生之人", DEVOUR_CARD_ID, "吞噬生命、带来凋亡之人……", "选择一个棋子（双方棋子均可，但不能是将/帅），使其获得「噬生」II：" +
             "下一次主动攻击的主目标若没有「凋零」，为其附加持续 3 回合的「凋零」II 并蔓延；" +
             "若已有「凋零」，则改为触发其被攻击规则。此后降为「噬生」I，持续 3 回合。" +
-            "「噬生」I：敌方棋子受到「凋零」伤害时，所有持有者各按实际伤害的 50% 回复生命（最终不超过自身上限的 50%）。");
+            "「噬生」I：敌方棋子受到「凋零」伤害时，所有持有者各按实际伤害的 50% 回复生命（最终不超过自身上限的 50%）。", "legendary", "devour");
     }
     onApply() {
         const currentSelection = getCurrentSelection();

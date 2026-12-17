@@ -20,6 +20,22 @@ const returnSelf = (obj: any) => obj;
 var currentSelection: SelectionManager | null = null;
 
 /**
+ * 调试模式的点击拦截器（?debug 下由 debugMode.ts 注册）。
+ * 排在正常选择逻辑之前：返回 true 表示这次点击已经被调试工具处理，
+ * 不再进入选子 / 卡牌瞄准流程；返回 false 则原样交还给正常逻辑。
+ */
+export interface DebugClickHandler {
+    onPieceClick?(piece: Piece): boolean;
+    onGameboardClick?(position: Position): boolean;
+}
+
+let debugClickHandler: DebugClickHandler | null = null;
+
+export function setDebugClickHandler(handler: DebugClickHandler | null) {
+    debugClickHandler = handler;
+}
+
+/**
  * 用于监听棋子的点击事件。
  * 将在棋子的eventListener中调用。见Piece.init函数(piece.ts)
  * 如果当前不是在选择棋子则忽略，由其他监听器处理。
@@ -354,6 +370,7 @@ export function setGameboardClickListener(listener: (pos: Position) => boolean) 
 export function onPieceClick(piece: Piece) {
     // 演出（生之印的赋予 / 结算）与教程弹窗期间不接受操作。
     if (isInteractionLocked()) return false;
+    if (debugClickHandler?.onPieceClick?.(piece)) return true;
     if (PieceClickListener != null) {
         return PieceClickListener(piece);
     }
@@ -362,6 +379,7 @@ export function onPieceClick(piece: Piece) {
 
 export function onGameboardClick(pos: Position) {
     if (isInteractionLocked()) return false;
+    if (debugClickHandler?.onGameboardClick?.(pos)) return true;
     if (GameboardClickListener != null) {
         return GameboardClickListener(pos);
     }

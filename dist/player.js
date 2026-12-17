@@ -52,7 +52,12 @@ export class Player {
         for (let i = 0; i < this.actionCards.length; i++) {
             let card = this.actionCards[i];
             let targetLiElement = document.createElement("li");
-            targetLiElement.innerHTML = `<div class="action-card-frame">
+            // 传奇卡加上稀有度与主题类名，由 style.css 提供专属流动光效与配色。
+            const frameClasses = ["action-card-frame"];
+            if (card.rarity === "legendary") {
+                frameClasses.push("legendary", `legendary-${card.theme}`);
+            }
+            targetLiElement.innerHTML = `<div class="${frameClasses.join(" ")}">
 <div class="action-card-title">${card.name}</div>
 <div class="action-card-description">${card.description}</div>
 </div>`;

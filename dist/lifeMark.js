@@ -140,7 +140,7 @@ export function totalMarksOfKind(team, kind) {
 /* ------------------------------ 棋盘上的印记图标 ------------------------------ */
 /** 四角顺序：①右上 ②左上 ③左下 ④右下（与数学象限一致）。 */
 const ICON_QUADRANTS = ["quad-1", "quad-2", "quad-3", "quad-4"];
-/** 棕色底、白色四叶草；死之印是深青底白羽毛。 */
+/** 深青底、白色四叶草；死之印是棕色底白羽毛。 */
 export const LIFE_MARK_CLOVER_SVG = CLOVER_SVG;
 export const DEATH_MARK_FEATHER_SVG = FEATHER_SVG;
 function markLayerOf(piece) {

@@ -7,17 +7,34 @@ import { DamageTrigger, TriggerManager } from "./trigger.js";
 import { runDamageAppliedHooks } from "./damageEvents.js";
 import type { StatusEffect } from "./effect.js";
 
+/** 演出期间暂停即时飘字，改由演出在合适的时机调用 showDamageNumberAt 补播。 */
+let damageNumbersSuppressed = false;
+
+export function setDamageNumbersSuppressed(suppressed: boolean) {
+    damageNumbersSuppressed = suppressed;
+}
+
 /**
- * @description 展示一个伤害数字特效
+ * 在指定屏幕坐标展示一个伤害数字。
+ * @param sourceTeam 伤害来源阵营（null 视为无来源，沿用黑色字）；仅影响配色。
  * @param lastTime 特效持续时间，单位毫秒
  */
-function showEffect(damage: Damage, targetPosition: Position, lastTime: number = 750) {
+export function showDamageNumberAt(
+    amount: number,
+    screenX: number,
+    screenY: number,
+    sourceTeam: string | null,
+    isCritical: boolean = false,
+    lastTime: number = 750
+) {
+    if (typeof document === "undefined") return;
+    let parent = document.getElementById("damage-numbers") as HTMLElement | null;
+    if (!parent) return;
     let effectElement = document.createElement("div");
-    let parent = document.getElementById("damage-numbers") as HTMLElement;
-    effectElement.innerText = `${Math.round(damage.realAmount)}`;
-    effectElement.className = `damage-effect ${damage.isCritical ? "critical-damage-effect" : ""}`;
+    effectElement.innerText = `${Math.round(amount)}`;
+    effectElement.className = `damage-effect ${isCritical ? "critical-damage-effect" : ""}`;
     effectElement.style.animation = `damage-number ${lastTime}ms ease-out`;
-    if (damage.source?.team === Team.Red) {
+    if (sourceTeam === Team.Red) {
         effectElement.style.color = "red";
         effectElement.style.textShadow = "0 0 3px aqua";
     } else {
@@ -25,14 +42,30 @@ function showEffect(damage: Damage, targetPosition: Position, lastTime: number =
         effectElement.style.textShadow = "0 0 3px white";
     }
     setTimeout(() => {
-        parent.removeChild(effectElement);
+        if (effectElement.parentElement === parent) parent.removeChild(effectElement);
     }, lastTime - 20); // 提前20ms，防止来不及删
 
     parent.appendChild(effectElement);
     let realWidth = effectElement.offsetWidth;
     let realHeight = effectElement.offsetHeight;
-    effectElement.style.left = `${targetPosition.screenX - realWidth / 2}px`;
-    effectElement.style.top = `${targetPosition.screenY - realHeight / 2}px`;
+    effectElement.style.left = `${screenX - realWidth / 2}px`;
+    effectElement.style.top = `${screenY - realHeight / 2}px`;
+}
+
+/**
+ * @description 展示一个伤害数字特效
+ * @param lastTime 特效持续时间，单位毫秒
+ */
+function showEffect(damage: Damage, targetPosition: Position, lastTime: number = 750) {
+    if (damageNumbersSuppressed) return;
+    showDamageNumberAt(
+        damage.realAmount,
+        targetPosition.screenX,
+        targetPosition.screenY,
+        damage.source?.team ?? null,
+        damage.isCritical,
+        lastTime
+    );
 }
 
 export class Damage {
