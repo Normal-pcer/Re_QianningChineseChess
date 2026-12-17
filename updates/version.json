@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-16T15:37:07Z",
+  "generatedAt": "2026-12-17T15:05:14Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.16.2337",
+  "latest": "v2026.12.17.2305",
   "payloads": [
+    {
+      "version": "v2026.12.17.2305",
+      "file": "payload-v2026.12.17.2305.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.17.2305.zip",
+      "bytes": 171942,
+      "sha256": "7cc11d7d1e4b72a5a217c43efb93dabfaa27813324d411cb0b9ffa6ee8695d8c",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.16.2337",
       "file": "payload-v2026.12.16.2337.zip",
@@ -20,16 +28,8 @@
       "bytes": 147978,
       "sha256": "bebf02a1142dc8583ddc7c9ccd3219e3d08524e3fbc60ec1540383376f161154",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.15.2243",
-      "file": "payload-v2026.12.15.2243.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.15.2243.zip",
-      "bytes": 129648,
-      "sha256": "7c672132cfb83e1ef7b29800fcc00d05e9ab3a8f239484cc58acf995673ebea4",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "实验文案修订：两张特殊卡与「渎死 / 噬生」各级简述改为传说风，补全卡面、状态完整描述与术语；修复 README 重复条目与过时说明。",
+  "notes": "视觉与演出更新：传奇卡流动光效与专属配色、棋子可叠加波浪浮光、渎死之人浴火复苏粒子演出、凋零场地特效；新增多人模式 ?debug 调试面板；生/死之印配色互换。",
   "minShell": "0.1.0"
 }
