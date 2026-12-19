@@ -593,7 +593,7 @@ out("\n=== 12. 悔棋 / 存档能还原印记与复苏状态 ===");
         `存档前黑炮持 ${savedMarks} 枚印记（原 ${gunMarksBefore} + 2），防御 ${savedDefense}`
     );
 
-    nextRound(); // 建立一份可序列化的存档（记录 round 60 的局面）
+    nextRound(); // 进入 round 61，存档记录此刻（round 61）的完整局面
     storeSave();
 
     // 破坏现场：清空所有状态、把刚复苏的马再次打掉
@@ -605,7 +605,7 @@ out("\n=== 12. 悔棋 / 存档能还原印记与复苏状态 ===");
     check(countType(Team.Red, "horse") === 1, "读档前把红马再次打掉");
 
     loadSave();
-    check(roundModule.round === 60, `读档后回合数为 ${roundModule.round}（期望 60）`);
+    check(roundModule.round === 61, `读档后回合数为 ${roundModule.round}（期望 61）`);
     check(countType(Team.Red, "horse") === 2, `读档后红马回到场上（马数量 ${countType(Team.Red, "horse")}）`);
     const gunAfterLoad = findPiece(Team.Black, "gun");
     check(

@@ -2,7 +2,9 @@
 // play.exe 先注入 window.__QN_KV，再由本文件接管 localStorage：
 //   · 读：走内存镜像（首屏内容由服务端内联快照，同步可得，零请求）
 //   · 写：内存立即生效，同 key 合并，150 ms 防抖后落到 /api/kv
-//   · 任何失败都不抛错 —— storeSave() 没有 try/catch，抛错会直接打断按钮
+//   · 任何失败都不抛错 —— 调用方（教程开关等）没有 try/catch，抛错会直接打断按钮
+//   · keepalive 只用于关页兜底，且正文受浏览器 64 KiB 上限约束：
+//     正常写入不带 keepalive（存档含状态效果时可达 80 KB+，带 keepalive 会被直接拒发）
 (function () {
     "use strict";
     var snap = window.__QN_KV;
@@ -38,18 +40,39 @@
         } catch (e) { }
     }
 
-    function send(method, key, body) {
+    // 浏览器对带 keepalive 的请求正文有 64 KiB 上限（按字节计，不是字符）；
+    // 留一点余量，超过就不带 keepalive，免得 fetch 直接 reject。
+    var KEEPALIVE_LIMIT = 60 * 1024;
+
+    function utf8Length(text) {
+        var bytes = 0;
+        for (var i = 0; i < text.length; i++) {
+            var code = text.charCodeAt(i);
+            if (code < 0x80) bytes += 1;
+            else if (code < 0x800) bytes += 2;
+            else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+                bytes += 4;
+                i++;
+            } else bytes += 3;
+        }
+        return bytes;
+    }
+
+    function send(method, key, body, keepalive) {
         var url = snap.endpoint + "/" + encodeURIComponent(key);
         try {
-            window.fetch(url, {
+            var init = {
                 method: method,
                 body: body === null ? undefined : body,
-                keepalive: true,
                 headers: {
                     "Content-Type": "text/plain;charset=UTF-8",
                     "X-Qn-Token": snap.token
                 }
-            }).then(function (r) {
+            };
+            if (keepalive && (body === null || utf8Length(body) <= KEEPALIVE_LIMIT)) {
+                init.keepalive = true;
+            }
+            window.fetch(url, init).then(function (r) {
                 if (!r || !r.ok) warn("HTTP " + (r ? r.status : "?"));
             }, function () {
                 warn("服务没响应");
@@ -59,7 +82,7 @@
         }
     }
 
-    function flush() {
+    function flush(keepalive) {
         if (timer) { clearTimeout(timer); timer = 0; }
         if (dirty.size === 0) return;
         var batch = Array.from(dirty.entries());
@@ -67,8 +90,8 @@
         for (var i = 0; i < batch.length; i++) {
             var key = batch[i][0];
             var val = batch[i][1];
-            if (val === null) send("DELETE", key, null);
-            else send("PUT", key, val);
+            if (val === null) send("DELETE", key, null, keepalive);
+            else send("PUT", key, val, keepalive);
         }
     }
 
@@ -76,7 +99,7 @@
         if (timer) clearTimeout(timer);
         timer = setTimeout(function () {
             timer = 0;
-            flush();
+            flush(false);
         }, 150);
     }
 
@@ -134,8 +157,8 @@
         if (ping && typeof ping.catch === "function") ping.catch(function () { });
     } catch (e) { }
 
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", function () { flush(true); });
     document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "hidden") flush();
+        if (document.visibilityState === "hidden") flush(true);
     });
 })();

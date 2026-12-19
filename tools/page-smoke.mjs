@@ -393,6 +393,65 @@ if (page === "ai") {
         mismatchOk && roundModule.round === beforeMismatchRound,
         "实验标记不一致的存档被忽略"
     );
+
+    // 手动存档保存的是「此刻的局面」：推进到 round 2 后改一处状态再存，
+    // 读档必须回到同一回合、同一行动方，并保留本回合内的改动。
+    console.log = () => {};
+    roundModule.nextRound(); // 0 -> 1
+    roundModule.nextRound(); // 1 -> 2
+    console.log = originalLog;
+    const redPawn = pieces.find((piece) => piece.team === "red" && piece.type === "pawn" && !piece.dead);
+    redPawn.health = 321;
+    const saveRound = roundModule.round;
+    const saveTeam = roundModule.getCurrentTeam();
+    console.log = () => {};
+    elementById("store-button").onclick();
+    console.log = originalLog;
+    const currentSave = JSON.parse(localStorage.getItem("save"));
+    const savedPawn = currentSave.pieces.find((piece) => piece.id === redPawn.id);
+    check(
+        currentSave.round === saveRound && savedPawn?.health === 321,
+        `存档记录此刻局面（round ${currentSave.round}，红兵生命 ${savedPawn?.health}）`
+    );
+
+    // 推进后再读档，回合 / 行动方 / 本回合改动都要回到存档那一刻。
+    console.log = () => {};
+    roundModule.nextRound(); // 2 -> 3
+    console.log = originalLog;
+    redPawn.health = 654;
+    console.log = () => {};
+    elementById("load-button").onclick();
+    console.log = originalLog;
+    check(
+        roundModule.round === saveRound && roundModule.getCurrentTeam() === saveTeam && redPawn.health === 321,
+        `读档回到存档回合与行动方（round ${roundModule.round}，${roundModule.getCurrentTeam()}，红兵生命 ${redPawn.health}）`
+    );
+
+    // 读档后走一回合再悔棋：回到读档时的局面，而不是读档前的旧时间线。
+    console.log = () => {};
+    roundModule.nextRound();
+    console.log = originalLog;
+    const advancedRound = roundModule.round;
+    redPawn.health = 777;
+    console.log = () => {};
+    elementById("recall-button").onclick();
+    console.log = originalLog;
+    check(
+        advancedRound === saveRound + 1 && roundModule.round === saveRound && redPawn.health === 321,
+        `读档后的悔棋回到读档局面（round ${roundModule.round}，红兵生命 ${redPawn.health}）`
+    );
+    let recallAgainOk = true;
+    console.log = () => {};
+    try {
+        elementById("recall-button").onclick();
+    } catch {
+        recallAgainOk = false;
+    }
+    console.log = originalLog;
+    check(
+        recallAgainOk && roundModule.round === saveRound && redPawn.health === 321,
+        "读档前的旧历史不会泄漏到读档后的悔棋栈"
+    );
 }
 
 // 棋盘状态必须仍然自洽：存活棋子不能挤在同一个格点上

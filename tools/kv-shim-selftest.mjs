@@ -115,5 +115,54 @@ check("没有快照时不发请求", pure.calls.length === 0);
 
 check("注册了 pagehide", env.listeners.some((l) => l[0] === "pagehide"));
 
+/* ------------------------------ 大存档（>64 KiB） ------------------------------
+ * 浏览器对 keepalive 请求的正文有 64 KiB 上限，超过会直接拒发 fetch。
+ * 开局 32 个棋子的存档约 51 KB，带状态效果时会到 85 KB+，所以普通写入绝不能带 keepalive。
+ */
+const bigBody = "x".repeat(70000);
+const bigEnv = boot({ endpoint: "/api/kv", token: "T", data: {} });
+bigEnv.win.localStorage.setItem("save", bigBody);
+await sleep(240);
+const bigPut = bigEnv.kv().find((c) => c.init.method === "PUT");
+check("7 万字符存档照常发出 PUT", bigPut !== undefined, String(bigEnv.kv().length));
+check(
+    "普通写入大存档不带 keepalive",
+    bigPut !== undefined && bigPut.init.keepalive !== true,
+    JSON.stringify(bigPut?.init.keepalive)
+);
+
+bigEnv.kv().length = 0;
+const chineseBody = "存".repeat(22000); // 22000 字符，UTF-8 为 66000 字节，超过 64 KiB
+bigEnv.win.localStorage.setItem("save-cn", chineseBody);
+await sleep(240);
+const cnPut = bigEnv.kv().find((c) => c.init.method === "PUT");
+check(
+    "keepalive 上限按 UTF-8 字节判断（2.2 万汉字不带 keepalive）",
+    cnPut !== undefined && cnPut.init.keepalive !== true,
+    JSON.stringify(cnPut?.init.keepalive)
+);
+
+// 关页兜底：小存档带 keepalive 争取发完，大存档必须退回普通请求（否则必然被拒）。
+const pagehide = bigEnv.listeners.find((l) => l[0] === "pagehide")[1];
+bigEnv.kv().length = 0;
+bigEnv.win.localStorage.setItem("save-small", "tiny");
+pagehide();
+const smallUnload = bigEnv.kv().find((c) => c.url === "/api/kv/save-small");
+check(
+    "关页兜底的小存档使用 keepalive",
+    smallUnload !== undefined && smallUnload.init.keepalive === true,
+    JSON.stringify(smallUnload?.init.keepalive)
+);
+
+bigEnv.kv().length = 0;
+bigEnv.win.localStorage.setItem("save-big-unload", bigBody);
+pagehide();
+const bigUnload = bigEnv.kv().find((c) => c.url === "/api/kv/save-big-unload");
+check(
+    "关页兜底的大存档回退为非 keepalive",
+    bigUnload !== undefined && bigUnload.init.keepalive !== true,
+    JSON.stringify(bigUnload?.init.keepalive)
+);
+
 process.stdout.write(failed === 0 ? "\n全部通过\n" : `\n${failed} 项失败\n`);
 process.exit(failed === 0 ? 0 : 1);

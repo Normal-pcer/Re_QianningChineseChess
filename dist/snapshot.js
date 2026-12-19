@@ -21,7 +21,8 @@ import { callbackProviderFromData, modifierFromData, modifierToData, numberProvi
 import { triggerFromData, triggerToData, } from "./trigger.js";
 import { createActionCard } from "./actionCard.js";
 import { clonePlain } from "./snapshotValue.js";
-export const SNAPSHOT_VERSION = 2;
+// v3：存档改为「读档时已是结算完本回合规则的当前局面」，不再在 loadSave 里重跑回合规则。
+export const SNAPSHOT_VERSION = 3;
 /* ------------------------------ capture ------------------------------ */
 function pieceToData(piece) {
     return {
