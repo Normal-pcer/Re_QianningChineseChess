@@ -1,10 +1,26 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-17T15:05:14Z",
+  "generatedAt": "2026-12-20T06:40:21Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.17.2305",
+  "latest": "v2026.12.20.1440",
   "payloads": [
+    {
+      "version": "v2026.12.20.1440",
+      "file": "payload-v2026.12.20.1440.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.20.1440.zip",
+      "bytes": 182913,
+      "sha256": "24c297a758c104f9df9dac5cbcf1f8a0261820f90cedbe51ed51dedfa632cd99",
+      "unpackTo": "payload/"
+    },
+    {
+      "version": "v2026.12.19.2230",
+      "file": "payload-v2026.12.19.2230.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.19.2230.zip",
+      "bytes": 172754,
+      "sha256": "d7b20d4a3a2dc5d1b334fd2dd6594ad3ba5b82d83d7cb6e6988515f6543e5241",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.17.2305",
       "file": "payload-v2026.12.17.2305.zip",
@@ -12,24 +28,8 @@
       "bytes": 171942,
       "sha256": "7cc11d7d1e4b72a5a217c43efb93dabfaa27813324d411cb0b9ffa6ee8695d8c",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.16.2337",
-      "file": "payload-v2026.12.16.2337.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.16.2337.zip",
-      "bytes": 148636,
-      "sha256": "399ff19158e824b334f5e4dd820425c0b07b3c1ef49aac41528871549e72067d",
-      "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.16.2306",
-      "file": "payload-v2026.12.16.2306.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.16.2306.zip",
-      "bytes": 147978,
-      "sha256": "bebf02a1142dc8583ddc7c9ccd3219e3d08524e3fbc60ec1540383376f161154",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "视觉与演出更新：传奇卡流动光效与专属配色、棋子可叠加波浪浮光、渎死之人浴火复苏粒子演出、凋零场地特效；新增多人模式 ?debug 调试面板；生/死之印配色互换。",
+  "notes": "对局结算动画：将 / 帅阵亡后整屏播放胜负演出（标题砸落、朱红「胜」印、数据滚动、火星金尘粒子），多人模式标题为 red赢了 / black赢了，人机为 你赢了 / AI 赢了；多人调试面板新增结算动画预览按钮，并去掉存档 / 读档的「(测试功能)」标注。",
   "minShell": "0.1.0"
 }
