@@ -449,6 +449,24 @@ check(turnChanges === beforeButtonTurn + 1, "跳过按钮广播了一次回合�
 check(elementById("debug-status").innerText.includes("跳过"), "状态栏提示已跳过回合");
 check(elementById("debug-round-input").value === String(currentRound()), "跳过后输入框同步为当前回合");
 
+// 结算动画预览（测试功能）：按钮已接线；假 DOM 没有 canvas，播放会被安全跳过而不是抛错
+const redPreview = elementById("debug-settlement-red");
+const blackPreview = elementById("debug-settlement-black");
+check(
+    typeof redPreview.onclick === "function" && typeof blackPreview.onclick === "function",
+    "调试面板绑定「结算动画：red赢了 / black赢了」预览按钮"
+);
+const beforePreviewRound = currentRound();
+let previewThrew = false;
+try {
+    redPreview.onclick();
+    blackPreview.onclick();
+} catch {
+    previewThrew = true;
+}
+check(!previewThrew && currentRound() === beforePreviewRound, "预览结算动画不抛错也不改动局面");
+check(elementById("debug-status").innerText.includes("结算动画"), "预览后状态栏给出结算动画提示");
+
 fs.rmSync(tempDir, { recursive: true, force: true });
 out(failed === 0 ? "\n✅ 调试模式自测全部通过" : `\n❌ 有 ${failed} 项未通过`);
 process.exitCode = failed === 0 ? 0 : 1;

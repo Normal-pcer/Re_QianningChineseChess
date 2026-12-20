@@ -21,6 +21,7 @@ import { SelectorActionCard } from "./actionCard.js";
 import { lootCard } from "./cardLooting.js";
 import { recall } from "./save.js";
 import { isInteractionLocked, waitUntilInteractable } from "./interactionLock.js";
+import { playSettlementAnimation } from "./settlementAnimation.js";
 
 /** 玩家执红先手，AI 执黑。 */
 const HUMAN_TEAM = Team.Red;
@@ -325,6 +326,7 @@ onGameOver((victor) => {
     const victorTipBar = document.querySelector("#victor-tip span");
     if (victorTipBar !== null) victorTipBar.innerHTML = win ? "你赢了" : "AI 赢了";
     setStatus(win ? "你赢了！点「重新开始」再来一局" : "AI 赢了，点「重新开始」再战一局");
+    playSettlementAnimation({ victor, title: win ? "你赢了" : "AI 赢了" });
 });
 
 window.onload = () => {

@@ -10,6 +10,7 @@
  * - 自由移动棋子：任意存活棋子都可以放到任意空格，不检查走法、不触发攻击/伤害/
  *   印记夺取，也不推进回合。
  * - 杀死棋子：直接让棋子阵亡（生命归零、隐藏、离开棋盘），同样不推进回合。
+ * - 结算动画预览：手动播放终局结算动画（red赢了 / black赢了两个按钮），只播演出，不改局面。
  *
  * 自由移动与杀死棋子都不写存档，也不广播回合变化；点「恢复正常操作」即可退出工具。
  */
@@ -21,6 +22,8 @@ import { advanceToRound, renderWorld, skipRound } from "./round.js";
 import { restoreRound } from "./save.js";
 import * as Selection from "./selection.js";
 import { clearSelectedCard } from "./player.js";
+import { Team } from "./team.js";
+import { playSettlementAnimation } from "./settlementAnimation.js";
 
 export const DEBUG_QUERY_KEY = "debug";
 
@@ -228,6 +231,17 @@ function handleDebugBoardClick(position: Position): boolean {
     return false;
 }
 
+/** 调试面板的结算动画预览按钮：只播演出，不改动局面（测试功能）。 */
+function bindSettlementPreview(id: string, victor: string) {
+    const button = document.getElementById(id) as HTMLElement | null;
+    if (!button) return;
+    button.onclick = () => {
+        const label = victor === Team.Black ? "black赢了" : "red赢了";
+        const played = playSettlementAnimation({ victor });
+        setStatus(played ? `已播放结算动画（${label}），点击画面任意处关闭` : "当前环境无法播放结算动画");
+    };
+}
+
 /** 在多人对战开局后调用一次。地址栏没有 ?debug 时什么都不做。 */
 export function initDebugMode(search?: string): boolean {
     if (initialized) return true;
@@ -280,6 +294,9 @@ export function initDebugMode(search?: string): boolean {
     const cancelButton = document.getElementById("debug-cancel-button") as HTMLElement | null;
     if (cancelButton) cancelButton.onclick = () => setDebugTool("none");
 
+    bindSettlementPreview("debug-settlement-red", Team.Red);
+    bindSettlementPreview("debug-settlement-black", Team.Black);
+
     Selection.setDebugClickHandler({
         onPieceClick: handleDebugPieceClick,
         onGameboardClick: handleDebugBoardClick,
@@ -287,6 +304,6 @@ export function initDebugMode(search?: string): boolean {
 
     refreshToolButtons();
     syncRoundInput();
-    setStatus("调试模式已启用：跳转回合 / 跳过回合 / 自由移动 / 杀死棋子");
+    setStatus("调试模式已启用：跳转回合 / 跳过回合 / 自由移动 / 杀死棋子 / 结算动画预览");
     return true;
 }

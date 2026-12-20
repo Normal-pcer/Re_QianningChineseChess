@@ -11,16 +11,18 @@ import { isInteractionLocked } from "./interactionLock.js";
 import { setRound } from "./round.js";
 import { initExperimental } from "./experimental.js";
 import { initDebugMode } from "./debugMode.js";
+import { playSettlementAnimation } from "./settlementAnimation.js";
 // 初始化模块
 initGameModules();
 /**
- * 游戏结束：停止选择，并显示胜利者。
+ * 游戏结束：停止选择，显示胜利者并播放结算动画。
  */
 onGameOver((victor) => {
     Selection.setCurrentSelection(null);
     let victor_tip_bar = document.querySelector("#victor-tip span");
     if (victor_tip_bar !== null)
         victor_tip_bar.innerHTML = victor + "赢了";
+    playSettlementAnimation({ victor });
 });
 window.onload = () => {
     // 显示游戏界面

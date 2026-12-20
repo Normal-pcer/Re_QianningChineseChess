@@ -1228,3 +1228,539 @@ body {
     color: #7a3a22;
     word-break: break-all;
 }
+
+/* ================= 对局结算动画（终局演出） =================
+   由 settlementAnimation.ts 动态创建 #settlement-overlay 并挂到 document.body。
+   时间轴（与 settlementAnimation.ts 的常量对齐）：
+     0ms    墨色压场淡入
+     180ms  胜方色调的暖光晕亮起
+     240ms  放射金芒开始旋转
+     380ms  两圈冲击环扩散
+     430ms  标题砸下 + 火星爆发（canvas 粒子）
+     520ms  一道横向闪光扫过标题
+     820ms  朱红「胜」印盖下
+     1010ms 副标题升起
+     1140ms 起 三格数据卡片依次升起，数字从 0 滚到结果（1180ms 起滚 640ms）
+     1900ms 底部提示出现
+   点击画面（或 Esc / 回车 / 空格）关闭，关闭时执行 settlement-overlay-out。 */
+
+.settlement-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    user-select: none;
+    color: #ffe9c2;
+    font-family: "STXingkai", "华文行楷", "STKaiti", "华文楷体", "KaiTi", "楷体", "FangSong", "SimSun", serif;
+    /* 金色主光；胜方色调：红方偏朱红，黑方偏冷蓝（见 [data-victor="black"]） */
+    --settlement-accent: 255, 190, 90;
+    --settlement-side: 214, 72, 38;
+}
+
+.settlement-overlay[data-victor="black"] {
+    --settlement-side: 86, 120, 214;
+}
+
+.settlement-overlay.closing {
+    pointer-events: none;
+    animation: settlement-overlay-out 320ms ease-in forwards;
+}
+
+@keyframes settlement-overlay-out {
+    0% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        filter: blur(6px);
+    }
+}
+
+/* ---------- 背景层 ---------- */
+
+.settlement-veil {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+        ellipse 78% 74% at 50% 47%,
+        rgba(38, 20, 5, 0.58) 0%,
+        rgba(20, 11, 4, 0.85) 56%,
+        rgba(6, 3, 1, 0.96) 100%
+    );
+    -webkit-backdrop-filter: blur(3px) saturate(0.82);
+    backdrop-filter: blur(3px) saturate(0.82);
+    animation: settlement-fade-in 380ms ease-out both;
+}
+
+.settlement-halo {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: 130vmax;
+    height: 130vmax;
+    margin: -65vmax 0 0 -65vmax;
+    pointer-events: none;
+    background: radial-gradient(
+        circle,
+        rgba(var(--settlement-side), 0.36) 0%,
+        rgba(var(--settlement-side), 0.15) 22%,
+        rgba(var(--settlement-accent), 0.06) 44%,
+        transparent 62%
+    );
+    opacity: 0;
+    animation: settlement-halo-in 900ms ease-out 180ms both, settlement-halo-breathe 5.4s ease-in-out 1100ms infinite;
+}
+
+@keyframes settlement-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes settlement-halo-in {
+    from {
+        opacity: 0;
+        transform: scale(0.72);
+    }
+    to {
+        opacity: 0.92;
+        transform: scale(1);
+    }
+}
+
+@keyframes settlement-halo-breathe {
+    0%,
+    100% {
+        opacity: 0.86;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.04);
+    }
+}
+
+/* 旋转的放射金芒：外层只做淡入，内层负责旋转 */
+.settlement-rays {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: 175vmax;
+    height: 175vmax;
+    margin: -87.5vmax 0 0 -87.5vmax;
+    pointer-events: none;
+    opacity: 0;
+    animation: settlement-rays-in 1100ms ease-out 240ms both;
+}
+
+.settlement-rays::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-conic-gradient(
+        from 0deg,
+        rgba(var(--settlement-accent), 0.17) 0deg 2.4deg,
+        transparent 2.4deg 11deg
+    );
+    -webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.55) 18%, rgba(0, 0, 0, 0.16) 36%, transparent 55%);
+    mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, 0.55) 18%, rgba(0, 0, 0, 0.16) 36%, transparent 55%);
+    animation: settlement-rays-spin 42s linear infinite;
+}
+
+@keyframes settlement-rays-in {
+    from {
+        opacity: 0;
+        transform: scale(0.58);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes settlement-rays-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---------- 冲击环 ---------- */
+
+.settlement-rings {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.settlement-ring {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    width: 42vmin;
+    height: 42vmin;
+    margin: -21vmin 0 0 -21vmin;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 216, 150, 0.85);
+    box-shadow: 0 0 22px rgba(255, 190, 90, 0.55), inset 0 0 18px rgba(255, 190, 90, 0.35);
+    opacity: 0;
+}
+
+.settlement-ring.ring-1 {
+    animation: settlement-ring 1000ms cubic-bezier(0.16, 0.8, 0.32, 1) 380ms both;
+}
+
+.settlement-ring.ring-2 {
+    border-color: rgba(var(--settlement-side), 0.6);
+    box-shadow: 0 0 20px rgba(var(--settlement-side), 0.45), inset 0 0 16px rgba(var(--settlement-side), 0.28);
+    animation: settlement-ring 1200ms cubic-bezier(0.16, 0.8, 0.32, 1) 520ms both;
+}
+
+@keyframes settlement-ring {
+    0% {
+        opacity: 0;
+        transform: scale(0.12);
+    }
+    14% {
+        opacity: 0.95;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(2.6);
+    }
+}
+
+.settlement-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+/* ---------- 结算主体 ---------- */
+
+.settlement-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 4vw;
+    text-align: center;
+    pointer-events: none;
+}
+
+.settlement-kicker {
+    display: flex;
+    align-items: center;
+    gap: 1.1em;
+    font-size: clamp(13px, 1.15vw, 21px);
+    letter-spacing: 0.62em;
+    color: #f2d396;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    opacity: 0;
+    animation: settlement-rise-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) 320ms both;
+}
+
+.settlement-kicker-text {
+    padding-left: 0.62em; /* 抵消最后一个字后面的字距，保持视觉居中 */
+}
+
+.settlement-rule {
+    width: clamp(46px, 5.6vw, 96px);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 214, 140, 0.85));
+}
+
+.settlement-rule:last-child {
+    transform: scaleX(-1);
+}
+
+.settlement-title-wrap {
+    position: relative;
+    margin-top: 0.34em;
+    font-size: clamp(64px, 12vw, 176px);
+    line-height: 1.04;
+}
+
+.settlement-title {
+    margin: 0;
+    padding-left: 0.08em; /* 抵消末字字距 */
+    font-size: 1em;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    background: linear-gradient(180deg, #fff9e6 0%, #ffe6ad 30%, #ffc866 58%, #e78f26 88%, #c9731a 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0.03em 0 rgba(46, 22, 5, 0.95)) drop-shadow(0 0.06em 0.08em rgba(0, 0, 0, 0.65))
+        drop-shadow(0 0 0.16em rgba(var(--settlement-accent), 0.45));
+    opacity: 0;
+    transform-origin: 50% 52%;
+    animation: settlement-title-slam 820ms cubic-bezier(0.2, 1.4, 0.32, 1) 430ms both;
+}
+
+@keyframes settlement-title-slam {
+    0% {
+        opacity: 0;
+        transform: scale(2.5) rotate(-2deg);
+        letter-spacing: 0.42em;
+    }
+    46% {
+        opacity: 1;
+        transform: scale(0.92) rotate(0.4deg);
+        letter-spacing: 0.06em;
+    }
+    66% {
+        transform: scale(1.045) rotate(-0.3deg);
+    }
+    84% {
+        transform: scale(0.985) rotate(0deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+        letter-spacing: 0.08em;
+    }
+}
+
+/* 标题砸下时横贯画面的闪光 */
+.settlement-flash {
+    position: absolute;
+    left: -20%;
+    right: -20%;
+    top: 54%;
+    height: 0.045em;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 238, 200, 0.92) 22%,
+        #ffffff 50%,
+        rgba(255, 238, 200, 0.92) 78%,
+        transparent 100%
+    );
+    box-shadow: 0 0 0.3em rgba(255, 210, 130, 0.9);
+    opacity: 0;
+    transform: scaleX(0.05);
+    animation: settlement-flash 560ms cubic-bezier(0.16, 0.84, 0.44, 1) 520ms both;
+}
+
+@keyframes settlement-flash {
+    0% {
+        opacity: 0;
+        transform: scaleX(0.05);
+    }
+    22% {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scaleX(1.35);
+    }
+}
+
+/* 朱红「胜」印：盖在标题右下角 */
+.settlement-seal {
+    position: absolute;
+    right: -0.78em;
+    bottom: -0.6em;
+    width: 1.9em;
+    height: 1.9em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.3em; /* 相对标题字号 */
+    font-weight: bold;
+    line-height: 1;
+    color: #fff2df;
+    text-shadow: 0 0.04em 0.06em rgba(70, 8, 2, 0.55);
+    background: radial-gradient(circle at 30% 24%, rgba(255, 156, 124, 0.55), transparent 58%),
+        linear-gradient(145deg, #d63a22 0%, #b92413 58%, #961a0d 100%);
+    border-radius: 0.18em;
+    box-shadow: 0 0 0 0.06em rgba(126, 22, 10, 0.9), 0 0.12em 0.34em rgba(0, 0, 0, 0.6),
+        inset 0 0 0 0.07em rgba(255, 232, 206, 0.6), inset 0 0 0.5em rgba(70, 6, 2, 0.45);
+    opacity: 0;
+    transform-origin: 55% 60%;
+    animation: settlement-seal-stamp 520ms cubic-bezier(0.22, 1.1, 0.36, 1) 820ms both;
+}
+
+/* 印章落下的冲击波 */
+.settlement-seal::before {
+    content: "";
+    position: absolute;
+    inset: -0.14em;
+    border-radius: 0.3em;
+    border: 0.06em solid rgba(255, 128, 96, 0.75);
+    opacity: 0;
+    animation: settlement-seal-ring 560ms ease-out 1080ms both;
+}
+
+@keyframes settlement-seal-stamp {
+    0% {
+        opacity: 0;
+        transform: scale(3.1) rotate(-20deg);
+    }
+    55% {
+        opacity: 1;
+        transform: scale(0.86) rotate(-9deg);
+    }
+    72% {
+        transform: scale(1.07) rotate(-5deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotate(-6deg);
+    }
+}
+
+@keyframes settlement-seal-ring {
+    0% {
+        opacity: 0.9;
+        transform: scale(0.9);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.55);
+    }
+}
+
+.settlement-subtitle {
+    margin-top: 1.05em;
+    font-size: clamp(17px, 1.65vw, 30px);
+    letter-spacing: 0.24em;
+    padding-left: 0.24em;
+    color: #ffebc8;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 18px rgba(var(--settlement-accent), 0.35);
+    opacity: 0;
+    animation: settlement-rise-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 1010ms both;
+}
+
+@keyframes settlement-rise-in {
+    0% {
+        opacity: 0;
+        transform: translateY(0.5em);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ---------- 结算数据卡片 ---------- */
+
+.settlement-stats {
+    display: flex;
+    gap: clamp(10px, 1.1vw, 20px);
+    margin-top: clamp(18px, 2vw, 34px);
+}
+
+.settlement-stat {
+    min-width: clamp(92px, 8.6vw, 150px);
+    padding: clamp(8px, 0.9vw, 14px) clamp(12px, 1.3vw, 24px);
+    border: 1px solid rgba(255, 208, 130, 0.36);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(255, 232, 190, 0.1), rgba(255, 214, 140, 0.03));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 240, 210, 0.12);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    opacity: 0;
+    animation: settlement-rise-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(1140ms + var(--stat-index, 0) * 95ms);
+}
+
+.settlement-stat-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45em;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    font-size: clamp(11px, 0.92vw, 15px);
+    letter-spacing: 0.14em;
+    color: rgba(255, 226, 184, 0.72);
+}
+
+.settlement-stat-dot {
+    display: inline-block;
+    width: 0.62em;
+    height: 0.62em;
+    border-radius: 50%;
+    flex: none;
+}
+
+.settlement-stat-dot.dot-round {
+    background: #ffd27a;
+    box-shadow: 0 0 0.5em rgba(255, 210, 122, 0.9);
+}
+
+.settlement-stat-dot.dot-red {
+    background: #ff5a3c;
+    box-shadow: 0 0 0.5em rgba(255, 90, 60, 0.9);
+}
+
+.settlement-stat-dot.dot-black {
+    background: #b9c4d6;
+    box-shadow: 0 0 0.5em rgba(185, 196, 214, 0.9);
+}
+
+.settlement-stat-value {
+    margin-top: 4px;
+    font-family: "Georgia", "Times New Roman", "STZhongsong", "STSong", serif;
+    font-size: clamp(26px, 2.7vw, 46px);
+    font-weight: bold;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #fff6dd 0%, #ffd98c 55%, #eda73f 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 1px 0 rgba(40, 20, 5, 0.85));
+}
+
+.settlement-hint {
+    margin-top: clamp(22px, 2.8vw, 46px);
+    padding-left: 0.3em;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    font-size: clamp(12px, 0.95vw, 16px);
+    letter-spacing: 0.3em;
+    color: rgba(255, 226, 186, 0.62);
+    opacity: 0;
+    animation: settlement-hint-in 700ms ease-out 1900ms both, settlement-hint-pulse 2.4s ease-in-out 2600ms infinite;
+}
+
+@keyframes settlement-hint-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 0.85;
+        transform: translateY(0);
+    }
+}
+
+@keyframes settlement-hint-pulse {
+    0%,
+    100% {
+        opacity: 0.85;
+    }
+    50% {
+        opacity: 0.4;
+    }
+}
