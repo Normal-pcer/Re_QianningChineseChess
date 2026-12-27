@@ -3,8 +3,14 @@ import { Player } from "./player.js";
 import { fixedRandom } from "./random.js";
 import { getCurrentTeam, nextRound, round } from "./round.js";
 import { getCurrentSelection, mainSelection } from "./selection.js";
+import { recordTrajectoryAction } from "./ruleHooks.js";
 import { getPlayerFromTeam } from "./team.js";
-import { DESECRATION_CARD_ID, DEVOUR_CARD_ID } from "./specialCardIds.js";
+import {
+    CRACK_CARD_ID,
+    DESECRATION_CARD_ID,
+    DEVOUR_CARD_ID,
+    RETROGRADE_CARD_ID,
+} from "./specialCardIds.js";
 
 const playerCardCountLimit = 6;
 
@@ -26,11 +32,14 @@ let pool: PoolItem[] = [
     { id: "withBellAndTripod", weight: 1 },
     { id: "determinedResistance", weight: 1 },
     { id: "areaGun", weight: 1 },
+    { id: "rampage", weight: 1 },
     { id: "potionPotion", weight: 1 },
     { id: "potionPotionEnhanced", weight: 0.5 },
-    // 特殊技能卡：权重为 0（永远抽不到），只能通过生/死之印结算奖励获得。
+    // 特殊传说卡：权重为 0（抽卡抽不到），只能通过印记结算奖励获得。
     { id: DESECRATION_CARD_ID, weight: 0 },
     { id: DEVOUR_CARD_ID, weight: 0 },
+    { id: RETROGRADE_CARD_ID, weight: 0 },
+    { id: CRACK_CARD_ID, weight: 0 },
 ];
 
 export function initCardLooting() {
@@ -59,6 +68,7 @@ export function lootCard() {
             break;
         }
     }
+    recordTrajectoryAction({ kind: "draw" });
     nextRound();
 }
 

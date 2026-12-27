@@ -223,6 +223,38 @@ body {
     font-size: 2em;
 }
 
+/* 回血数字：比伤害数字小，绿色 + 号样式由 healVisuals.ts 设置 */
+.heal-number-effect {
+    font-weight: bold;
+    font-size: 1.2em;
+}
+
+/* 回血 / 吸血虚线：插在 #pieces 之前、位于棋子下方，持续约 1 秒后淡出 */
+.heal-link-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+}
+
+@keyframes heal-link-fade {
+    0% {
+        opacity: 0;
+    }
+    12% {
+        opacity: 1;
+    }
+    70% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
 @keyframes damage-number {
     0% {
         opacity: 0;
@@ -1763,4 +1795,366 @@ body {
     50% {
         opacity: 0.4;
     }
+}
+
+/* ================= 卡牌展示与施放演出 ================= */
+
+/* 进入「选择对象」阶段时，手牌列表被悬浮大卡盖住并模糊压暗 */
+#player-assets {
+    transition: filter 180ms ease-out, opacity 180ms ease-out;
+}
+
+#right-column.card-showcase-open #player-assets {
+    filter: blur(5px);
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.card-showcase {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1vh 0;
+    box-sizing: border-box;
+    z-index: 30;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.card-showcase::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+        ellipse at center,
+        rgba(255, 248, 230, 0.22) 0%,
+        rgba(40, 25, 10, 0.2) 100%
+    );
+    pointer-events: none;
+}
+
+/* 放大的悬浮卡：宽度约 2.8 倍，标题 2.5vh / 描述 1.35vh / 故事 1.25vh，高度按内容自适应 */
+.card-showcase .action-card-frame.card-showcase-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5vh;
+    width: 25vh;
+    max-width: 92%;
+    height: auto;
+    min-height: 28vh;
+    max-height: 66vh;
+    box-sizing: border-box;
+    padding: 1.2vh 1.2vh 1vh;
+    margin: 0;
+    border-width: 2px;
+    border-radius: 1.4vh;
+    overflow: hidden;
+    white-space: normal;
+    pointer-events: auto;
+    cursor: default;
+    opacity: 0;
+    transform: scale(0.94) translateY(1vh);
+    transition:
+        opacity 180ms ease-out,
+        transform 180ms ease-out,
+        filter 260ms ease-out;
+    box-shadow: 0 0.4vh 2.2vh rgba(0, 0, 0, 0.4);
+}
+
+.card-showcase.is-shown .action-card-frame.card-showcase-card {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+}
+
+/* 施放动画：卡牌逐渐模糊消散（同时关闭传奇卡的呼吸/色散滤镜动画，避免冲突） */
+.card-showcase.is-dissolving .action-card-frame.card-showcase-card {
+    animation: none !important;
+    opacity: 0 !important;
+    filter: blur(8px) !important;
+    transform: scale(1.06) !important;
+    transition:
+        opacity 260ms ease-out,
+        filter 260ms ease-out,
+        transform 260ms ease-out;
+}
+
+.card-showcase-card .action-card-title {
+    width: 100%;
+    flex: 0 0 auto;
+    font-size: 2.5vh;
+    line-height: 1.25;
+    font-weight: bold;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.card-showcase-card .action-card-description {
+    width: 100%;
+    flex: 0 1 auto;
+    min-height: 2.1vh;
+    font-size: 1.35vh;
+    line-height: 1.55;
+    color: #5b4a38;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 85, 40, 0.45) transparent;
+}
+
+.card-showcase-card .action-card-description::-webkit-scrollbar {
+    width: 0.4vh;
+}
+
+.card-showcase-card .action-card-description::-webkit-scrollbar-thumb {
+    background: rgba(120, 85, 40, 0.4);
+    border-radius: 0.4vh;
+}
+
+.card-showcase-card.legendary-desecration .action-card-description {
+    color: #5f5a78;
+}
+
+.card-showcase-card.legendary-devour .action-card-description {
+    color: #e7b6d4;
+}
+
+/* 卡牌故事：固定在卡牌底部，用一条灰线与卡面分隔，不设标题 */
+.card-showcase-card .action-card-story {
+    margin-top: auto;
+    padding-top: 0.9vh;
+    border-top: 1px solid rgba(128, 128, 128, 0.55);
+    flex: 0 0 auto;
+}
+
+.card-showcase-card .card-story-text {
+    font-size: 1.25vh;
+    line-height: 1.75;
+    color: #4a3b2c;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.card-showcase-card .card-story-text.is-placeholder {
+    opacity: 0.65;
+    font-style: italic;
+    letter-spacing: 0.04em;
+}
+
+.card-showcase-card .card-story-veil {
+    color: #b0462f;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+    text-shadow: 0 0 0.6vh rgba(200, 90, 50, 0.35);
+}
+
+/* 传奇卡的卡牌故事配色跟随卡面主题（分隔线统一保持灰色） */
+.card-showcase-card.legendary-desecration .card-story-text {
+    color: #3d3757;
+}
+
+.card-showcase-card.legendary-desecration .card-story-veil {
+    color: #7a4fb0;
+    text-shadow: 0 0 0.8vh rgba(160, 120, 255, 0.6);
+}
+
+.card-showcase-card.legendary-devour .card-story-text {
+    color: #fbe0ee;
+}
+
+.card-showcase-card.legendary-devour .card-story-veil {
+    color: #ff6f95;
+    text-shadow: 0 0 0.8vh rgba(255, 60, 110, 0.75);
+}
+
+/* 粒子飞向目标的整屏画布 */
+.card-cast-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 120;
+}
+
+/* ================= 时之印 / 空之印 演出配色 ================= */
+.life-mark-icon.time-mark-icon {
+    width: 1.9vh;
+    height: 1.9vh;
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.9)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+.life-mark-icon.space-mark-icon {
+    width: 1.9vh;
+    height: 1.9vh;
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.95)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+.life-mark-ghost.time-mark-ghost {
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.95)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+.life-mark-ghost.space-mark-ghost {
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.95)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+.piece.mark-granting-time {
+    animation: time-mark-glow 420ms ease-in-out infinite alternate;
+    z-index: 4;
+}
+.piece.mark-granting-space {
+    animation: space-mark-glow 420ms ease-in-out infinite alternate;
+    z-index: 4;
+}
+@keyframes time-mark-glow {
+    from { filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.7)); }
+    to { filter: drop-shadow(0 0 18px rgba(56, 189, 248, 1)); }
+}
+@keyframes space-mark-glow {
+    from { filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.7)); }
+    to { filter: drop-shadow(0 0 18px rgba(245, 158, 11, 1)); }
+}
+
+/* ================= 逆时之人：蓝色主调 + 每 2 秒一次闪烁 ================= */
+.action-card-frame.legendary-retrograde {
+    background:
+        radial-gradient(circle at 25% 16%, #2563eb 0%, #1d4ed8 26%, #172554 68%, #0f172a 100%);
+    border-color: #60a5fa;
+    color: #e0f2fe;
+    box-shadow:
+        0 0 8px rgba(59, 130, 246, 0.6),
+        0 0 18px rgba(29, 78, 216, 0.4),
+        inset 0 0 12px rgba(37, 99, 235, 0.45);
+    animation: retrograde-card-flash 2s ease-in-out infinite;
+}
+.action-card-frame.legendary-retrograde::before {
+    background: conic-gradient(
+        from 0deg,
+        #1d4ed8,
+        #38bdf8,
+        #60a5fa,
+        #1e40af,
+        #7dd3fc,
+        #1d4ed8
+    );
+    opacity: 0.65;
+}
+.action-card-frame.legendary-retrograde .action-card-title {
+    color: #eff6ff;
+    text-shadow: 0 0 8px rgba(96, 165, 250, 0.9), 0 1px 2px rgba(15, 23, 42, 0.8);
+}
+.action-card-frame.legendary-retrograde .action-card-description,
+.card-showcase-card.legendary-retrograde .action-card-description {
+    color: #dbeafe;
+}
+.card-showcase-card.legendary-retrograde .action-card-title {
+    color: #eff6ff;
+}
+@keyframes retrograde-card-flash {
+    0%, 100% {
+        filter: brightness(1);
+        box-shadow:
+            0 0 8px rgba(59, 130, 246, 0.6),
+            0 0 18px rgba(29, 78, 216, 0.4),
+            inset 0 0 12px rgba(37, 99, 235, 0.45);
+    }
+    5% {
+        filter: brightness(1.75);
+        box-shadow:
+            0 0 14px rgba(147, 197, 253, 1),
+            0 0 30px rgba(59, 130, 246, 0.95),
+            inset 0 0 20px rgba(125, 211, 252, 0.85);
+    }
+    12% {
+        filter: brightness(1.05);
+    }
+    18% {
+        filter: brightness(1.35);
+    }
+    28%, 92% {
+        filter: brightness(1);
+    }
+}
+
+/* ================= 裂空之人：深琥珀橙黄主题（缺角由 JS clip-path 裁切） ================= */
+.action-card-frame.legendary-crack {
+    background:
+        radial-gradient(circle at 24% 18%, #f59e0b 0%, #d97706 28%, #92400e 62%, #451a03 100%);
+    border-color: #fcd34d;
+    color: #fffbeb;
+    box-shadow:
+        0 0 10px rgba(245, 158, 11, 0.75),
+        0 0 22px rgba(217, 119, 6, 0.5),
+        inset 0 0 12px rgba(180, 83, 9, 0.65);
+}
+.action-card-frame.legendary-crack::before {
+    background: conic-gradient(
+        from 45deg,
+        #f59e0b,
+        #fef08a,
+        #ea580c,
+        #b45309,
+        #fde047,
+        #f59e0b
+    );
+    opacity: 0.62;
+}
+.action-card-frame.legendary-crack .action-card-title {
+    color: #fffbeb;
+    text-shadow: 0 0 8px rgba(253, 224, 71, 0.85), 0 1px 3px rgba(69, 26, 3, 0.9);
+}
+.action-card-frame.legendary-crack .action-card-description,
+.card-showcase-card.legendary-crack .action-card-description {
+    color: #fef3c7;
+}
+.card-showcase-card.legendary-crack .action-card-title {
+    color: #fffbeb;
+}
+.card-showcase-card.legendary-crack .card-story-text {
+    color: #fffbeb;
+}
+.card-showcase-card.legendary-crack .card-story-veil {
+    color: #fcd34d;
+    text-shadow: 0 0 0.8vh rgba(245, 158, 11, 0.75);
+}
+
+/* ================= 追忆 / 时间提示与悔棋禁用样式 ================= */
+.recall-button-disabled,
+#recall-button.disabled {
+    opacity: 0.42 !important;
+    filter: grayscale(1) !important;
+    cursor: not-allowed !important;
+    pointer-events: auto;
+}
+
+.rule-floating-notice {
+    position: fixed;
+    left: 50%;
+    top: 16%;
+    transform: translateX(-50%);
+    padding: 10px 22px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    color: #eff6ff;
+    font-size: 1.6vh;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    border: 1px solid rgba(148, 163, 184, 0.55);
+    box-shadow: 0 4px 24px rgba(15, 23, 42, 0.35);
+    pointer-events: none;
+    z-index: 130;
+    opacity: 0;
+    transition: opacity 180ms ease-out, transform 220ms ease-out;
+}
+.rule-floating-notice.is-visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+.rule-floating-notice.fate-theme {
+    background: rgba(23, 37, 84, 0.88);
+    border-color: rgba(96, 165, 250, 0.85);
+    color: #dbeafe;
+    box-shadow: 0 0 24px rgba(59, 130, 246, 0.55);
+}
+
+.card-use-banned {
+    opacity: 0.45;
+    filter: grayscale(0.8);
 }

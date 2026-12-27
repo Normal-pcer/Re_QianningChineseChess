@@ -20,7 +20,9 @@ export const defaultQuasiMoveTargets = {
         let position = target.position;
         /*prettier-ignore*/
         while (steps-- > 0) {
-            let integer_position = position.integerGrid(-0.05, -0.05, true);
+            // 对「相对攻击者的位移向量」取整而非棋盘绝对坐标，避免 toZero 的正负号取决于落点象限、导致朝向不对称
+            let offset = Position.of(Vector2.point(piece.position, position));
+            let integer_position = piece.position.add(offset.integerGrid(-0.05, -0.05, true));
             if (integer_position.owner === null)
                 return integer_position;
             position = Position.of(Vector2.of(position).sub(step));
@@ -51,18 +53,28 @@ function repelForward(origin, direction, distance_limit = 1) {
     return positionAvailable(position) ? position : origin;
 }
 /**
- * @param weight 不低于1000的weight会被视为无穷大
+ * 单格击退（推动）成功概率。
+ * 推动力由攻击者重量决定，抵抗力由目标重量决定：
+ *   P(成功) = ((90 + 攻击者重量) / (90 + 攻击者重量 + 目标重量))²
+ * 目标重量不低于 1000 时视为无穷大，完全免疫击退。
  */
-function correctDistanceByWeight(distance, weight) {
+export function repelSuccessProbability(attackerWeight, targetWeight) {
     const infinityWeight = 1000; // 高于这个值的weight会被视为无穷大
-    const constanceK = 90; // 可以适当调整；constanceK越小越不容易被击退
-    let reduceProbability = 1 - Math.pow(constanceK / (constanceK + weight), 2);
-    if (weight >= infinityWeight) {
-        reduceProbability = 1;
-    }
+    if (targetWeight >= infinityWeight)
+        return 0;
+    const pushingPower = 90 + attackerWeight;
+    return Math.pow(pushingPower / (pushingPower + targetWeight), 2);
+}
+/**
+ * 每格独立判定（随机数按攻击者、目标、步数区分）。
+ * @returns 实际被击退的格数（0 ~ distance）。
+ */
+function correctDistanceByWeight(distance, attacker, target) {
+    const successProbability = repelSuccessProbability(attacker.weight.result, target.weight.result);
+    const reduceProbability = 1 - successProbability;
     let result = 0;
     for (let i = 1; i <= distance; i++) {
-        if (fixedRandom(`correctDistanceByWeight round ${round} team ${getCurrentTeam()}`) > reduceProbability) {
+        if (fixedRandom(`correctDistanceByWeight round ${round} team ${getCurrentTeam()} attacker ${attacker.id} target ${target.id} step ${i}`) > reduceProbability) {
             result++;
         }
     }
@@ -79,10 +91,10 @@ export const defaultRepelTargets = {
         return piece.position;
     },
     [DamageType.MeleeMedium]: (piece, target) => {
-        return repelForward(target.position, Vector2.point(piece.position, target.position), correctDistanceByWeight(1, target.weight.result));
+        return repelForward(target.position, Vector2.point(piece.position, target.position), correctDistanceByWeight(1, piece, target));
     },
     [DamageType.MeleeHigh]: (piece, target) => {
-        return repelForward(target.position, Vector2.point(piece.position, target.position), correctDistanceByWeight(2, target.weight.result));
+        return repelForward(target.position, Vector2.point(piece.position, target.position), correctDistanceByWeight(2, piece, target));
     },
     [DamageType.Ranged]: (piece, target) => {
         return defaultRepelTargets[DamageType.MeleeMedium](piece, target);

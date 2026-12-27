@@ -21,14 +21,14 @@ const page = (process.argv[2] ?? "ai").toLowerCase();
 const experimental = process.argv.includes("--experimental");
 const debug = process.argv.includes("--debug");
 const EXPERIMENTAL_KEY = "qianning.experimental.v1";
-const EXPERIMENTAL_ID = "lifeDeathMarks";
+const EXPERIMENTAL_ID = "timeSpaceMarks";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
 const distDir = path.join(projectRoot, "dist");
 const tempDir = path.join(__dirname, ".tmp-page-smoke");
 
-fs.rmSync(tempDir, { recursive: true, force: true });
+try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
 fs.mkdirSync(tempDir, { recursive: true });
 for (const file of fs.readdirSync(distDir)) {
     if (!file.endsWith(".js")) continue;
@@ -219,7 +219,7 @@ if (experimentActive) {
     );
     const badge = elementById("experimental-badge");
     check(
-        badge.style.display === "block" && badge.innerText.includes("生/死之印"),
+        badge.style.display === "block" && badge.innerText.includes("四象印记"),
         `多人对战显示实验名牌（${badge.innerText}）`
     );
     check(badge.title.length > 0, "实验名牌带有说明提示");
@@ -470,7 +470,7 @@ check(pieces.every((piece) => piece.dead || piece.health > 0), "所有存活棋�
  * 演出会锁输入，所以放在所有交互断言之后，直接调规则层（不动动画）。
  */
 const defenseBefore = new Map(pieces.map((piece) => [piece, piece.defense.result]));
-const triggerRound = experimentActive ? 20 : 40;
+const triggerRound = 20;
 const tick = lifeMark.tickLifeMarks(triggerRound);
 
 check(tick !== null, `round ${triggerRound} 触发了印记机制`);
@@ -501,12 +501,12 @@ check(
 );
 check(tutorials.isTutorialOpen(), "并且自动弹出了教程弹窗");
 
-if (experimentActive) {
-    // 实验模式：生之印结算发「渎死之人」，并轮换为死之印（羽毛图标）。
+if (page === "multiplayer") {
+    // 常规与实验模式：生之印结算都发「渎死之人」，并轮换为死之印（羽毛图标）。
     const tick2 = lifeMark.tickLifeMarks(34);
     check(
         tick2 !== null && tick2.settledKind === "life" && tick2.kind === "death",
-        "实验模式 round 34：结算生之印后改为赋予死之印"
+        `round 34：结算生之印后改为赋予死之印（实验=${experimentActive}）`
     );
     check(
         tick2 !== null &&
@@ -519,20 +519,51 @@ if (experimentActive) {
             lifeMark.totalDeathMarks(teamModule.Team.Black) === 3,
         "双方各获得 3 枚死之印"
     );
-    const deathMarked = pieces.filter((piece) => !piece.dead && lifeMark.deathMarkCount(piece) > 0);
+}
+
+if (experimentActive) {
+    // 新实验模式四印记：死 → 时 → 空 → 生
+    const t3 = lifeMark.tickLifeMarks(48);
     check(
-        deathMarked.every((piece) => {
-            const layer = piece.htmlElement?.children.find(
-                (node) => String(node.className).startsWith("life-mark-icons")
-            );
-            return layer !== undefined && layer.innerHTML.includes("death-mark-icon");
-        }),
-        "死之印图标画成羽毛"
+        t3 !== null && t3.settledKind === "death" && t3.kind === "time",
+        "四印记 round 48：结算死之印（发噬生之人）后轮换为时之印"
+    );
+    check(
+        t3 !== null && t3.rewards.every((entry) => entry.cardId === "devourPerson"),
+        "死之印结算发放「噬生之人」"
+    );
+    const timePieces = pieces.filter((p) => !p.dead && lifeMark.totalMarksOfKind(p.team, "time") > 0);
+    const timeIconsOk = pieces.filter((p) => !p.dead).every((p) => {
+        const count = lifeMark.markCountOf(p, "time");
+        const layer = p.htmlElement?.children.find((n) => String(n.className).startsWith("life-mark-icons"));
+        if (count === 0) return layer === undefined;
+        return layer !== undefined && String(layer.className).includes("time-mark-layer");
+    });
+    check(timeIconsOk && timePieces.length > 0, "时之印图标层与沙漏标记正确渲染");
+
+    const t4 = lifeMark.tickLifeMarks(62);
+    check(
+        t4 !== null && t4.settledKind === "time" && t4.kind === "space",
+        "四印记 round 62：结算时之印发「逆时之人」并轮换为空之印"
+    );
+    check(
+        t4 !== null && t4.rewards.every((entry) => entry.cardId === "retrogradePerson"),
+        "时之印结算发放「逆时之人」"
+    );
+
+    const t5 = lifeMark.tickLifeMarks(76);
+    check(
+        t5 !== null && t5.settledKind === "space" && t5.kind === "life",
+        "四印记 round 76：结算空之印发「裂空之人」并轮回为生之印"
+    );
+    check(
+        t5 !== null && t5.rewards.every((entry) => entry.cardId === "crackPerson"),
+        "空之印结算发放「裂空之人」"
     );
 }
 
 console.log = () => {};
-fs.rmSync(tempDir, { recursive: true, force: true });
+try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
 console.log = originalLog;
 
 out(failed === 0 ? `\n✅ ${page} 页面冒烟测试通过` : `\n❌ ${page} 页面冒烟测试失败（${failed} 项）`);

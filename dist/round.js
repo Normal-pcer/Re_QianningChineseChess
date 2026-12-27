@@ -1,13 +1,14 @@
 import { setWorldRound, round } from "./world.js";
 import { pieces } from "./piece.js";
 import { showDefaultPiece } from "./pieceFrame.js";
-import { saveCurrent } from "./save.js";
+import { commitTurnStartSnapshot, isStrictSavesMode, saveCurrent } from "./save.js";
 import { runAllSchedules } from "./schedule.js";
 import { getPlayerFromTeam, Team } from "./team.js";
 import { emitTurnChange } from "./turnEvents.js";
 import { tickLifeMarks, renderLifeMarkIcons } from "./lifeMark.js";
 import { playLifeMarkSequence } from "./lifeMarkAnimation.js";
 import { runExperimentalRoundRules } from "./experimental.js";
+import { runPreRoundRulesHooks, runRoundRulesHooks } from "./ruleHooks.js";
 /** 兼容旧模块与自测：round 是 world.round 的实时绑定。 */
 export { round };
 export const roundMap = [Team.Red, Team.Black];
@@ -24,7 +25,8 @@ export function nextRound() {
  * 调试模式的「跳过这个回合」和「跳到回合」都走这里。
  */
 export function skipRound(options = {}) {
-    saveCurrent();
+    if (!isStrictSavesMode())
+        saveCurrent();
     setWorldRound(round + 1);
     newRound(options);
 }
@@ -33,6 +35,7 @@ export function skipRound(options = {}) {
  * 顺手清理失效修饰器。不碰任何界面。
  */
 export function runRoundRules(options = {}) {
+    runPreRoundRulesHooks(round);
     runAllSchedules();
     // 「生之印」的赋予与结算。规则同步算完，演出异步播放：
     // 演出期间会锁住操作，但不会阻塞逻辑。
@@ -52,6 +55,7 @@ export function runRoundRules(options = {}) {
     });
     // 实验性功能在基础规则结算完之后介入（未启用实验时为空操作）
     runExperimentalRoundRules(round);
+    runRoundRulesHooks();
 }
 /**
  * 按当前世界状态整体刷新界面：手牌、回合提示、棋子、生之印图标与阵亡显隐。
@@ -77,6 +81,16 @@ export function renderWorld() {
             p.htmlElement.style.display = "none";
         }
     });
+    runWorldRenderHooks();
+}
+/** 额外的纯渲染收尾钩子（例如空之隙入口层重绘），不参与规则。 */
+const worldRenderHooks = [];
+export function registerWorldRenderHook(hook) {
+    worldRenderHooks.push(hook);
+}
+function runWorldRenderHooks() {
+    for (const hook of worldRenderHooks.slice())
+        hook();
 }
 /**
  * 新的一轮次开始：先算规则，再整体渲染，最后通知订阅者（例如 AI 自动行动）。
@@ -84,6 +98,7 @@ export function renderWorld() {
 export function newRound(options = {}) {
     console.log(`Round ${round}`);
     runRoundRules(options);
+    commitTurnStartSnapshot();
     renderWorld();
     // 通知订阅者（例如人机对战需要在 AI 回合自动行动）
     emitTurnChange({ round, team: getCurrentTeam() });

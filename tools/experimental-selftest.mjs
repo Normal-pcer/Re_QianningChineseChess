@@ -4,17 +4,15 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
 const distDir = path.join(projectRoot, "dist");
-const tempDir = path.join(__dirname, ".tmp-experimental");
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qianning-exp-test-"));
 const EXPERIMENTAL_KEY = "qianning.experimental.v1";
-
-fs.rmSync(tempDir, { recursive: true, force: true });
-fs.mkdirSync(tempDir, { recursive: true });
 for (const file of fs.readdirSync(distDir)) {
     if (!file.endsWith(".js")) continue;
     fs.copyFileSync(path.join(distDir, file), path.join(tempDir, file));
@@ -135,7 +133,8 @@ const { listCardPoolIds, returnCardById } = await import(moduleUrl("cardLooting.
 const selection = await import(moduleUrl("selection.js"));
 const { applyDevour, applyBlight, DEVOUR_ID, BLIGHT_ID } = blight;
 const { DESECRATION_ID } = desecration;
-const { isLifeDeathExperimentActive } = experimental;
+const { isTimeSpaceExperimentActive } = experimental;
+const turnEvents = await import(moduleUrl("turnEvents.js"));
 
 const out = (text) => process.stdout.write(text + "\n");
 let failed = 0;
@@ -158,6 +157,10 @@ function resetBoard() {
     silence();
     pieces.length = 0;
     currentWorld().markKind = null;
+    currentWorld().retrograde = null;
+    currentWorld().voidEntrances = [];
+    currentWorld().actionHistory = [];
+    turnEvents.resetGameOver();
     initGameModules();
     setRound(0);
     lifeMark.setLastTickedRound(-Infinity);
@@ -224,21 +227,20 @@ function rawMagicFor(target, desiredAfterDefense) {
 
 /* ============================== 1. 实验与轮换 ============================== */
 
-out("=== 1. 实验开关、周期与生/死之印轮换 ===");
+out("=== 1. 新常规（生/死之印）与四印记实验轮换 ===");
 resetBoard();
-check(isLifeDeathExperimentActive(), "开启实验后实验规则生效");
-check(!lifeMark.isLifeMarkRound(19), "实验规则 round 19 不触发");
-check(lifeMark.isLifeMarkRound(20), "实验规则 round 20（第 10 回合）首次触发");
-check(!lifeMark.isLifeMarkRound(33), "实验规则 round 33 不触发");
-check(lifeMark.isLifeMarkRound(34), "实验规则 round 34（间隔 7 回合）触发");
-check(lifeMark.isLifeMarkRound(48), "实验规则 round 48 再次触发");
+check(isTimeSpaceExperimentActive(), "勾选实验开关后启用四印记新实验");
+check(!lifeMark.isLifeMarkRound(19), "round 19 不触发印记");
+check(lifeMark.isLifeMarkRound(20), "round 20（第 10 回合）首次触发");
+check(!lifeMark.isLifeMarkRound(33) && lifeMark.isLifeMarkRound(34), "round 34（间隔 7 回合）触发");
+check(lifeMark.isLifeMarkRound(48), "round 48 再次触发");
 
 const tick1 = lifeMark.tickLifeMarks(20);
 check(tick1 !== null && tick1.kind === "life" && tick1.settledKind === null, "首次触发只赋予生之印、不结算");
 check(lifeMark.totalLifeMarks(Team.Red) === 3 && lifeMark.totalLifeMarks(Team.Black) === 3, "首次赋予双方各 3 枚生之印");
 
 const tick2 = lifeMark.tickLifeMarks(34);
-check(tick2 !== null && tick2.settledKind === "life" && tick2.kind === "death", "第 17 回合：结算生之印后改为赋予死之印");
+check(tick2 !== null && tick2.settledKind === "life" && tick2.kind === "death", "round 34：结算生之印后改为赋予死之印");
 check(
     tick2.rewards.length === 2 && tick2.rewards.every((r) => r.granted && r.cardId === "desecrationPerson"),
     "生之印结算双方平手各得一张「渎死之人」"
@@ -248,29 +250,50 @@ check(
         getPlayerFromTeam(Team.Black).actionCards.some((c) => c.id === "desecrationPerson"),
     "双方手牌里真的有「渎死之人」"
 );
-check(
-    lifeMark.totalDeathMarks(Team.Red) === 3 && lifeMark.totalDeathMarks(Team.Black) === 3,
-    "随后双方各获得 3 枚死之印"
-);
 check(lifeMark.totalLifeMarks(Team.Red) === 0 && lifeMark.totalLifeMarks(Team.Black) === 0, "生之印已清空");
 const deathMarked = pieces.filter((p) => !p.dead && lifeMark.deathMarkCount(p) > 0);
-check(
-    deathMarked.every((p) => {
-        const layer = p.htmlElement?.children.find((node) => String(node.className).startsWith("life-mark-icons"));
-        return layer !== undefined && layer.innerHTML.includes("death-mark-icon");
-    }),
-    "死之印图标是羽毛"
-);
+check(deathMarked.length === 6, "随后双方各获得 3 枚死之印");
 const deadDefBefore = deathMarked[0].defense.result;
 lifeMark.addDeathMarks(deathMarked[0], 1);
 check(Math.abs(deathMarked[0].defense.result - deadDefBefore - 200) < 1e-6, "死之印每枚也 +200 防御");
 
 const tick3 = lifeMark.tickLifeMarks(48);
 check(
-    tick3 !== null && tick3.settledKind === "death" && tick3.kind === "life" &&
+    tick3 !== null && tick3.settledKind === "death" && tick3.kind === "time" &&
         tick3.rewards.some((r) => r.cardId === "devourPerson"),
-    "第 24 回合：结算死之印发「噬生之人」后轮换回生之印"
+    "四印记：结算死之印发「噬生之人」后轮换为时之印"
 );
+const timeMarked = pieces.filter((p) => !p.dead && lifeMark.markCountOf(p, "time") > 0);
+check(timeMarked.length === 6, "时之印双方各赋予 3 枚");
+check(timeMarked.every((p) => lifeMark.anyMarkCount(p) === lifeMark.markCountOf(p, "time")), "同一棋子不会混持两种印记");
+const timeDefBefore = timeMarked[0].defense.result;
+lifeMark.addMarks(timeMarked[0], "time", 1);
+check(Math.abs(timeMarked[0].defense.result - timeDefBefore - 200) < 1e-6, "时之印每枚 +200 防御");
+
+const tick4 = lifeMark.tickLifeMarks(62);
+check(
+    tick4 !== null && tick4.settledKind === "time" && tick4.kind === "space" &&
+        tick4.rewards.some((r) => r.cardId === "retrogradePerson"),
+    "时之印结算发「逆时之人」并轮换为空之印"
+);
+const tick5 = lifeMark.tickLifeMarks(76);
+check(
+    tick5 !== null && tick5.settledKind === "space" && tick5.kind === "life" &&
+        tick5.rewards.some((r) => r.cardId === "crackPerson"),
+    "空之印结算发「裂空之人」并轮回回生之印"
+);
+
+// 常规模式（不勾实验）：生/死交替，发「渎死之人」「噬生之人」
+localStorage.removeItem(EXPERIMENTAL_KEY);
+resetBoard();
+check(!isTimeSpaceExperimentActive(), "不勾选实验时为新常规模式");
+lifeMark.tickLifeMarks(20);
+const n2 = lifeMark.tickLifeMarks(34);
+const n3 = lifeMark.tickLifeMarks(48);
+check(n2?.kind === "death" && n3?.kind === "life" && n3.rewards.some((r) => r.cardId === "devourPerson"), "新常规模式生/死之印交替并发对应传说卡");
+localStorage.setItem(EXPERIMENTAL_KEY, "1");
+resetBoard();
+lifeMark.tickLifeMarks(20);
 
 // 手牌已满时奖励作废（红方获胜但手牌已满）
 resetBoard();
@@ -284,10 +307,17 @@ check(redPlayer.actionCards.length === 6, "手牌已满时没有塞入第 7 张�
 check(redReward !== undefined && redReward.granted === false && tickFull?.rewards.length === 1, "胜者手牌已满时奖励发放失败作废");
 
 // 卡池权重为 0 / 取消返还
-check(listCardPoolIds().includes("desecrationPerson") && listCardPoolIds().includes("devourPerson"), "两张特殊卡存在于卡池（权重 0）");
+check(
+    ["desecrationPerson", "devourPerson", "retrogradePerson", "crackPerson"].every((id) => listCardPoolIds().includes(id)),
+    "四张传说特殊卡都存在于卡池表（权重 0）"
+);
 resetBoard();
 const devourCard = createActionCard("devourPerson");
 const desecrationCard = createActionCard("desecrationPerson");
+const retroCard = createActionCard("retrogradePerson");
+const crackCard = createActionCard("crackPerson");
+check(retroCard.rarity === "legendary" && retroCard.theme === "retrograde", "「逆时之人」是蓝色主题传奇卡");
+check(crackCard.rarity === "legendary" && crackCard.theme === "crack", "「裂空之人」是传说卡（裂空主题）");
 check(
     desecrationCard.rarity === "legendary" && desecrationCard.theme === "desecration",
     "「渎死之人」是传奇卡（五彩白主题）"
@@ -476,7 +506,7 @@ resetBoard();
 
 /* ============================== 3. 渎死 ============================== */
 
-out("\n=== 3. 渎死：每轮 400/500、钳制、致死保护与结束回复 ===");
+out("\n=== 3. 渎死：每轮 400/500、钳制、死亡触发生死契约与自身 5% 复苏 ===");
 // 3a. 每轮扣 400 给相邻受伤己方回 500；不计入受伤
 resetBoard();
 {
@@ -506,6 +536,128 @@ resetBoard();
     check(Math.abs(ally.health - Math.min(ally.maxHealth.result, beforeAlly + 500)) < 1e-6, "相邻受伤己方回复 500");
     check(master.health === beforeMaster, "将/帅即使相邻受伤也不被治疗");
     check(Number(effect?.extra?.taken ?? 0) === 0, "400 消耗不计入持续期间受伤");
+}
+
+// 3a-2. 范围曼哈顿 ≤3、至多 2 枚且优先生命占比最低；75% 边界、将帅与自身不入选
+resetBoard();
+{
+    const carrier = alive(Team.Red, "pawn", 0);
+    const near = alive(Team.Red, "pawn", 1);
+    const mid = alive(Team.Red, "pawn", 2);
+    const high = alive(Team.Red, "pawn", 3);
+    const far = alive(Team.Red, "pawn", 4);
+    const boundary = alive(Team.Red, "guard", 0);
+    const master = alive(Team.Red, "master");
+    const blackMaster = alive(Team.Black, "master");
+    keepOnly([carrier, near, mid, high, far, boundary, master, blackMaster]);
+    place(carrier, 4, 4);
+    place(near, 4, 5); // 距离 1，生命 60%
+    place(mid, 7, 4); // 距离 3，生命 30%
+    place(high, 5, 6); // 距离 3，生命 70%
+    place(far, 8, 4); // 距离 4，生命 10%（超范围）
+    place(boundary, 4, 2); // 距离 2，恰好 75%（不入选）
+    place(master, 3, 4); // 距离 1，生命 20%（将/帅除外）
+    place(blackMaster, 0, 9);
+    for (const piece of [carrier, near, mid, high, far, boundary, master]) cleanPiece(piece);
+    silence();
+    desecration.applyDesecration(carrier);
+    restore();
+    carrier.health = carrier.maxHealth.result * 0.8;
+    near.health = near.maxHealth.result * 0.6;
+    mid.health = mid.maxHealth.result * 0.3;
+    high.health = high.maxHealth.result * 0.7;
+    far.health = far.maxHealth.result * 0.1;
+    boundary.health = boundary.maxHealth.result * 0.75;
+    master.health = master.maxHealth.result * 0.2;
+    const before = {
+        carrier: carrier.health,
+        near: near.health,
+        mid: mid.health,
+        high: high.health,
+        far: far.health,
+        boundary: boundary.health,
+        master: master.health,
+    };
+    const effect = findEffect(carrier, DESECRATION_ID);
+    silence();
+    effect?.runContinuedAction(carrier);
+    restore();
+    check(Math.abs(carrier.health - (before.carrier - 400)) < 1e-6, "范围内有候选时消耗 400（只扣一次）");
+    check(
+        Math.abs(mid.health - Math.min(mid.maxHealth.result, before.mid + 500)) < 1e-6,
+        "距离 3 且生命占比最低的候选优先回复 500"
+    );
+    check(
+        Math.abs(near.health - Math.min(near.maxHealth.result, before.near + 500)) < 1e-6,
+        "距离 1 的第二低占比候选回复 500"
+    );
+    check(high.health === before.high, "同在范围内但占比第三的候选不治疗（至多 2 枚）");
+    check(far.health === before.far, "曼哈顿距离 4 的己方不治疗");
+    check(boundary.health === before.boundary, "恰好 75% 生命的己方不纳入候选");
+    check(master.health === before.master, "将/帅不纳入候选");
+}
+
+// 3a-3. 范围内只有恰好 75% 的己方：不触发、不扣血
+resetBoard();
+{
+    const carrier = alive(Team.Red, "pawn", 0);
+    const boundary = alive(Team.Red, "guard", 0);
+    const master = alive(Team.Red, "master");
+    const blackMaster = alive(Team.Black, "master");
+    keepOnly([carrier, boundary, master, blackMaster]);
+    place(carrier, 4, 4);
+    place(boundary, 4, 2); // 距离 2
+    place(master, 0, 0);
+    place(blackMaster, 8, 9);
+    cleanPiece(carrier);
+    cleanPiece(boundary);
+    silence();
+    desecration.applyDesecration(carrier);
+    restore();
+    carrier.health = carrier.maxHealth.result;
+    boundary.health = boundary.maxHealth.result * 0.75;
+    const effect = findEffect(carrier, DESECRATION_ID);
+    silence();
+    effect?.runContinuedAction(carrier);
+    restore();
+    check(carrier.health === carrier.maxHealth.result, "无候选时不消耗生命");
+    check(boundary.health === boundary.maxHealth.result * 0.75, "恰好 75% 的己方不回复");
+}
+
+// 3a-4. 并列时按棋子创建顺序取前两名
+resetBoard();
+{
+    const carrier = alive(Team.Red, "pawn", 0);
+    const first = alive(Team.Red, "pawn", 1);
+    const second = alive(Team.Red, "pawn", 2);
+    const third = alive(Team.Red, "pawn", 3);
+    const master = alive(Team.Red, "master");
+    const blackMaster = alive(Team.Black, "master");
+    keepOnly([carrier, first, second, third, master, blackMaster]);
+    place(carrier, 4, 4);
+    place(first, 4, 5); // 距离 1
+    place(second, 4, 6); // 距离 2
+    place(third, 4, 7); // 距离 3
+    place(master, 0, 0);
+    place(blackMaster, 8, 9);
+    for (const piece of [carrier, first, second, third]) cleanPiece(piece);
+    silence();
+    desecration.applyDesecration(carrier);
+    restore();
+    carrier.health = carrier.maxHealth.result * 0.8;
+    for (const piece of [first, second, third]) piece.health = piece.maxHealth.result * 0.5;
+    const beforeThird = third.health;
+    const beforeSecond = second.health;
+    const effect = findEffect(carrier, DESECRATION_ID);
+    silence();
+    effect?.runContinuedAction(carrier);
+    restore();
+    check(
+        Math.abs(first.health - Math.min(first.maxHealth.result, first.maxHealth.result * 0.5 + 500)) < 1e-6 &&
+            Math.abs(second.health - Math.min(second.maxHealth.result, beforeSecond + 500)) < 1e-6,
+        "同占比并列时优先创建顺序靠前的两枚"
+    );
+    check(third.health === beforeThird, "并列第三枚不治疗");
 }
 
 // 3b. 扣除 400 后低于 33% → 钳制到 33%，依然回血，然后结束并回复 50% 已受伤
@@ -538,6 +690,7 @@ resetBoard();
     check(Math.abs(carrier.health - (floor + 150)) < 1e-6, `钳制到 33% 后结束并回复 50% 累计伤害（${carrier.health.toFixed(1)} = ${floor} + 150）`);
     check(Math.abs(ally.health - (beforeAlly + 500)) < 1e-6, "触发结束的本轮仍给周围回复 500");
     check(findEffect(carrier, DESECRATION_ID) === null, "触发钳制后渎死效果结束");
+    check(findEffect(carrier, desecration.LIFE_CONTRACT_ID) === null, "因扣血钳制结束不授予生死契约");
 }
 
 // 3c. 受其他伤害后低于 33% → 不钳制，直接结束并回复 50%
@@ -562,9 +715,10 @@ resetBoard();
     const expected = max * 0.30 + (100 + desired) * 0.5;
     check(Math.abs(carrier.health - expected) < 1e-6, `不钳制，直接结束并回复累计伤害的 50%（${carrier.health.toFixed(1)}）`);
     check(findEffect(carrier, DESECRATION_ID) === null, "低于 33% 后渎死效果结束");
+    check(findEffect(carrier, desecration.LIFE_CONTRACT_ID) === null, "因受伤低于 33% 结束不授予生死契约");
 }
 
-// 3d. 致死伤害保护：友方被救到 5%，随机一个渎死触发；持有者自己受伤也计入
+// 3d. 其他己方棋子死亡：不再救到 5%，随机一个渎死结束并给持有者授予生死契约
 resetBoard();
 {
     const carrier1 = alive(Team.Red, "pawn", 0);
@@ -578,7 +732,6 @@ resetBoard();
     desecration.applyDesecration(carrier1);
     desecration.applyDesecration(carrier2);
     restore();
-    const victimMax = victim.maxHealth.result;
     victim.health = 200;
     const beforeCarrier1 = findEffect(carrier1, DESECRATION_ID);
     const beforeCarrier2 = findEffect(carrier2, DESECRATION_ID);
@@ -586,12 +739,123 @@ resetBoard();
     silence();
     damageNoAttack(victim, DamageType.None, 999999);
     restore();
-    check(!victim.dead && Math.abs(victim.health - victimMax * 0.05) < 1e-6, `致命伤害被压到最终 5% 生命（${victim.health}）`);
+    check(victim.dead && victim.health <= 0, `其他己方棋子正常死亡、不被救活（生命 ${victim.health}）`);
     const remaining = [carrier1, carrier2].filter((p) => findEffect(p, DESECRATION_ID) !== null).length;
     check(remaining === 1, `多个渎死随机一个触发结束（剩余 ${remaining} 个）`);
+    const withContract = [carrier1, carrier2].filter((p) => findEffect(p, desecration.LIFE_CONTRACT_ID) !== null);
+    check(withContract.length === 1, "恰好失去渎死的那个持有者获得生死契约");
+    if (withContract[0]) {
+        check(findEffect(withContract[0], DESECRATION_ID) === null, "获得生死契约的持有者其渎死已结束");
+    }
 }
 
-// 3e. 持有者自己被致死保护救活：结束并回复自身累计伤害
+// 3e. 持有者自己被一击致死：压到上限 5%（不额外回血），结束自己的渎死并获得生死契约，不消耗队友渎死
+resetBoard();
+{
+    const carrier = alive(Team.Red, "pawn", 0);
+    const otherCarrier = alive(Team.Red, "pawn", 1);
+    keepOnly([carrier, otherCarrier, alive(Team.Red, "master"), alive(Team.Black, "master")]);
+    place(carrier, 4, 4); place(otherCarrier, 6, 4); place(alive(Team.Red, "master"), 0, 0); place(alive(Team.Black, "master"), 8, 9);
+    cleanPiece(carrier); cleanPiece(otherCarrier);
+    silence();
+    desecration.applyDesecration(carrier);
+    desecration.applyDesecration(otherCarrier);
+    restore();
+    // 去掉渎死带来的 2 回合初始之护，方便验证自身致死保护本身
+    for (const p of [carrier, otherCarrier]) {
+        const prot = p.statusEffects.find((e) => e.id === "initialProtection");
+        if (prot) prot.disable();
+        p.statusEffects = p.statusEffects.filter((e) => e.id !== "initialProtection");
+        p.pruneModifiers();
+    }
+    const max = carrier.maxHealth.result;
+    carrier.health = max;
+    // 先受伤 400 并仍然高于 33%
+    damageNoAttack(carrier, DamageType.Magic, rawMagicFor(carrier, 400));
+    check(Math.abs(carrier.health - (max - 400)) < 1e-6, "此前已受伤 400");
+    silence();
+    damageNoAttack(carrier, DamageType.None, 999999);
+    restore();
+    check(!carrier.dead, "持有者自己被一击致死时未死亡");
+    check(Math.abs(carrier.health - max * 0.05) < 1e-6, `生命精确控制在上限 5%（${carrier.health.toFixed(1)}）`);
+    check(findEffect(carrier, DESECRATION_ID) === null, "自身致死触发后自己的渎死结束");
+    check(findEffect(carrier, desecration.LIFE_CONTRACT_ID) !== null, "自身致死复苏后同时获得生死契约");
+    check(findEffect(otherCarrier, DESECRATION_ID) !== null, "自身致死只消耗自己的渎死，不消耗队友的渎死");
+    check(findEffect(otherCarrier, desecration.LIFE_CONTRACT_ID) === null, "队友的渎死未触发，队友不获得生死契约");
+}
+
+// 3f-1. 其他己方棋子死亡使渎死结束 → 持有者获得「生死契约」，下次攻击全图选目标且必暴击，攻击后消耗
+resetBoard();
+{
+    const LIFE_CONTRACT_ID = desecration.LIFE_CONTRACT_ID;
+    const carrier = alive(Team.Red, "pawn", 0);
+    const victim = alive(Team.Red, "pawn", 2);
+    const farEnemy = alive(Team.Black, "chariot", 0);
+    const farEnemy2 = alive(Team.Black, "chariot", 1);
+    keepOnly([carrier, victim, farEnemy, farEnemy2, alive(Team.Red, "master"), alive(Team.Black, "master")]);
+    place(carrier, 2, 4); place(victim, 4, 4);
+    place(farEnemy, 8, 8); place(farEnemy2, 8, 0);
+    place(alive(Team.Red, "master"), 0, 0); place(alive(Team.Black, "master"), 0, 9);
+    for (const p of [carrier, victim, farEnemy, farEnemy2]) cleanPiece(p);
+    const baseCrit = carrier.criticalRate.result;
+    silence();
+    desecration.applyDesecration(carrier);
+    restore();
+    check(!carrier.attackTargets.some((pos) => pos.integerGrid().nearby(farEnemy.position)), "前置：兵平时够不到远处黑车");
+
+    victim.health = 200;
+    silence();
+    damageNoAttack(victim, DamageType.None, 999999);
+    restore();
+    check(victim.dead, "前置：其他友方棋子正常死亡");
+    check(findEffect(carrier, DESECRATION_ID) === null, "前置：友方死亡后渎死结束");
+    const contract = findEffect(carrier, LIFE_CONTRACT_ID);
+    check(contract !== null && contract.expire === Infinity, "其他友方死亡导致渎死结束后，持有者获得无时限「生死契约」");
+    check(contract?.name === "生死契约", "新效果名为「生死契约」");
+    check(carrier.criticalRate.result >= 1, `生死契约期间暴击率 +100%（当前 ${carrier.criticalRate.result}）`);
+    check(
+        carrier.attackTargets.some((pos) => pos.integerGrid().nearby(farEnemy.position)) &&
+            carrier.attackTargets.some((pos) => pos.integerGrid().nearby(farEnemy2.position)),
+        "生死契约期间攻击目标覆盖棋盘远处棋子"
+    );
+    check(carrier.SimulateAttack(farEnemy).isCritical === true, "生死契约期间模拟攻击必定暴击");
+
+    silence();
+    const attacked = carrier.attack(farEnemy);
+    restore();
+    check(attacked === true, "持有生死契约可成功主动攻击远处目标");
+    check(findEffect(carrier, LIFE_CONTRACT_ID) === null, "主动攻击后「生死契约」被移除");
+    check(Math.abs(carrier.criticalRate.result - baseCrit) < 1e-9, "移除后暴击率恢复基础值");
+    check(
+        !carrier.attackTargets.some((pos) => pos.integerGrid().nearby(new Position(8, 0, true))),
+        "移除后攻击范围恢复正常（不再全图可选）"
+    );
+}
+
+// 3f-2. 持有者自己被一击致死 → 复苏至 5% 生命并获得「生死契约」
+resetBoard();
+{
+    const LIFE_CONTRACT_ID = desecration.LIFE_CONTRACT_ID;
+    const carrier = alive(Team.Red, "pawn", 0);
+    keepOnly([carrier, alive(Team.Red, "master"), alive(Team.Black, "master")]);
+    place(carrier, 4, 4); place(alive(Team.Red, "master"), 0, 0); place(alive(Team.Black, "master"), 8, 9);
+    cleanPiece(carrier);
+    silence();
+    desecration.applyDesecration(carrier);
+    restore();
+    const prot = carrier.statusEffects.find((e) => e.id === "initialProtection");
+    if (prot) prot.disable();
+    carrier.statusEffects = carrier.statusEffects.filter((e) => e.id !== "initialProtection");
+    carrier.pruneModifiers();
+    silence();
+    damageNoAttack(carrier, DamageType.None, 999999);
+    restore();
+    check(!carrier.dead && findEffect(carrier, DESECRATION_ID) === null, "前置：自己被复苏且渎死结束");
+    check(Math.abs(carrier.health - carrier.maxHealth.result * 0.05) < 1e-6, "满血被一击致死复苏后生命为上限 5%");
+    check(findEffect(carrier, LIFE_CONTRACT_ID) !== null, "自己复苏触发结束同时获得生死契约");
+}
+
+// 3f-3. 非致死保护结束（重复施加替换旧渎死）不授予生死契约
 resetBoard();
 {
     const carrier = alive(Team.Red, "pawn", 0);
@@ -600,28 +864,43 @@ resetBoard();
     cleanPiece(carrier);
     silence();
     desecration.applyDesecration(carrier);
+    desecration.applyDesecration(carrier);
     restore();
-    // 去掉渎死带来的 2 回合初始之护，方便验证致死保护本身
-    const prot = carrier.statusEffects.find((e) => e.id === "initialProtection");
-    if (prot) prot.disable();
-    carrier.statusEffects = carrier.statusEffects.filter((e) => e.id !== "initialProtection");
-    carrier.pruneModifiers();
-    const max = carrier.maxHealth.result;
-    carrier.health = max;
-    // 先受伤 400 左右（实际 500）并仍然高于 33%
-    damageNoAttack(carrier, DamageType.Magic, rawMagicFor(carrier, 400));
-    const takenBefore = Number(findEffect(carrier, DESECRATION_ID)?.extra?.taken ?? 0);
-    check(takenBefore === 400, "此前累计受伤 400");
-    const healthBeforeLethal = carrier.health;
+    check(findEffect(carrier, DESECRATION_ID) !== null, "重复施加后仍有新渎死");
+    check(findEffect(carrier, desecration.LIFE_CONTRACT_ID) === null, "覆盖旧渎死不授予生死契约");
+}
+
+// 3f-4. 生死契约可随存档保存/读档还原，读档后攻击仍必暴击并消耗效果
+resetBoard();
+{
+    const LIFE_CONTRACT_ID = desecration.LIFE_CONTRACT_ID;
+    const carrier = alive(Team.Red, "horse", 0);
+    const farEnemy = alive(Team.Black, "pawn", 4);
+    keepOnly([carrier, farEnemy, alive(Team.Red, "master"), alive(Team.Black, "master")]);
+    place(carrier, 1, 2); place(farEnemy, 8, 7);
+    place(alive(Team.Red, "master"), 0, 0); place(alive(Team.Black, "master"), 4, 9);
+    for (const p of [carrier, farEnemy]) cleanPiece(p);
+    desecration.grantLifeContract(carrier);
     silence();
-    damageNoAttack(carrier, DamageType.None, 999999);
+    saveCurrent();
+    storeSave();
     restore();
-    check(!carrier.dead, "持有者自己也被救活");
-    const savedHealth = max * 0.05;
-    const thisLoss = healthBeforeLethal - savedHealth;
-    const expected = savedHealth + (takenBefore + thisLoss) * 0.5;
-    check(Math.abs(carrier.health - expected) < 1e-6, `救活到 5% 后结束并回复累计伤害的 50%（${carrier.health.toFixed(1)} 期望 ${expected.toFixed(1)}）`);
-    check(findEffect(carrier, DESECRATION_ID) === null, "自身致死触发后渎死结束");
+    cleanPiece(carrier);
+    silence();
+    loadSave();
+    restore();
+    const restored = pieces.find((p) => p.id === carrier.id);
+    const restoredTarget = pieces.find((p) => p.id === farEnemy.id);
+    check(restored !== undefined && findEffect(restored, LIFE_CONTRACT_ID) !== null, "读档还原「生死契约」状态");
+    check(
+        restored !== undefined && restored.attackTargets.some((pos) => pos.integerGrid().nearby(restoredTarget.position)),
+        "读档后全图攻击策略修饰器仍生效"
+    );
+    check(restored !== undefined && restored.criticalRate.result >= 1, "读档后暴击率加成仍生效");
+    silence();
+    const attacked = restored?.attack(restoredTarget) ?? false;
+    restore();
+    check(attacked && findEffect(restored, LIFE_CONTRACT_ID) === null, "读档后主动攻击消耗「生死契约」");
 }
 
 /* ============================== 4. 噬生 / 凋零 ============================== */
@@ -941,6 +1220,6 @@ resetBoard();
 
 /* ============================== 结果 ============================== */
 
-fs.rmSync(tempDir, { recursive: true, force: true });
+try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
 out(failed === 0 ? "\n✅ 实验规则自测全部通过" : `\n❌ 实验规则自测有 ${failed} 项未通过`);
 process.exitCode = failed === 0 ? 0 : 1;

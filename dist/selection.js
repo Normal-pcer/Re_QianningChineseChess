@@ -5,6 +5,8 @@ import { showPiece, showDefaultPiece } from "./pieceFrame.js";
 import { runAllSchedules } from "./schedule.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 import { isInteractionLocked } from "./interactionLock.js";
+import { isScriptedInputBlocked, recordTrajectoryAction, runSwapExecute, runSwapTargets } from "./ruleHooks.js";
+import { isGameOver } from "./turnEvents.js";
 import { onWorldRestored } from "./world.js";
 /**
  * 返回一个对象本身。
@@ -95,8 +97,31 @@ var PieceClickListener = (piece) => {
  */
 var GameboardClickListener = (position) => {
     let currentSingleSelection = currentSelection?.current;
-    let item = new SelectedItem(position);
     if (currentSingleSelection instanceof SingleSelection && currentSingleSelection.type == ItemType.Grid) {
+        // 在「格点」与「方格内部」之间智能吸附：哪个候选合法且离点击位置最近就选哪个。
+        const candidates = [];
+        const intPos = position.integerGrid();
+        if (intPos.x >= 0 && intPos.x <= 8 && intPos.y >= 0 && intPos.y <= 9)
+            candidates.push(intPos);
+        const sqX = Math.floor(position.x) + 0.5;
+        const sqY = Math.floor(position.y) + 0.5;
+        if (sqX >= 0.5 && sqX <= 7.5 && sqY >= 0.5 && sqY <= 8.5) {
+            const sqPos = new Position(sqX, sqY, true);
+            if (!candidates.some((c) => c.equals(sqPos)))
+                candidates.push(sqPos);
+        }
+        let chosen = candidates[0] ?? position;
+        let bestDist = Infinity;
+        for (const c of candidates) {
+            if (!currentSingleSelection.check(new SelectedItem(c)))
+                continue;
+            const dist = Math.hypot(position.x - c.x, position.y - c.y);
+            if (dist < bestDist) {
+                bestDist = dist;
+                chosen = c;
+            }
+        }
+        let item = new SelectedItem(chosen);
         if (currentSingleSelection.check(item)) {
             let r = null;
             if (currentSingleSelection.nextCallback != null)
@@ -332,8 +357,8 @@ export function setGameboardClickListener(listener) {
     GameboardClickListener = listener;
 }
 export function onPieceClick(piece) {
-    // 演出（生之印的赋予 / 结算）与教程弹窗期间不接受操作。
-    if (isInteractionLocked())
+    // 演出（生之印的赋予 / 结算）与教程弹窗、追忆自动重演期间不接受操作。
+    if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver())
         return false;
     if (debugClickHandler?.onPieceClick?.(piece))
         return true;
@@ -343,7 +368,7 @@ export function onPieceClick(piece) {
     return false;
 }
 export function onGameboardClick(pos) {
-    if (isInteractionLocked())
+    if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver())
         return false;
     if (debugClickHandler?.onGameboardClick?.(pos))
         return true;
@@ -383,14 +408,30 @@ export const mainSelection = new SelectionManager(new SingleSelection([], ItemTy
         showPiece(selectedPiece);
         return new SingleSelection([], ItemType.Piece, "查看棋子信息", (grid) => false).setTemp();
     }
-    let validMove = selectedPiece.destinations;
-    let validTarget = selectedPiece.attackTargets.filter((pos) => {
-        const piece = pos.integerGrid().owner;
+    const exactPositions = (list) => {
+        const seen = new Set();
+        const out = [];
+        for (const p of list) {
+            const pos = new Position(p.x, p.y, true);
+            const key = `${pos.x},${pos.y}`;
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            out.push(pos);
+        }
+        return out;
+    };
+    const validMove = exactPositions(selectedPiece.destinations);
+    const validTarget = exactPositions(selectedPiece.attackTargets.filter((pos) => {
+        const piece = pos.exactOwner;
         return piece !== null && piece.team !== selectedPiece.team;
-    });
+    }));
+    // 友军换位目标（空之隙规则）：单独收集，不做伤害预览，也不算敌方攻击目标。
+    const swapPieces = runSwapTargets(selectedPiece).filter((p) => !p.dead && p !== selectedPiece && p.team === selectedPiece.team);
+    const validSwap = exactPositions(swapPieces.map((p) => p.position));
     showPiece(selectedPiece);
     for (const pos of validTarget) {
-        const piece = pos.integerGrid().owner;
+        const piece = pos.exactOwner;
         if (piece === null)
             continue;
         const damage = selectedPiece.SimulateAttack(piece);
@@ -407,25 +448,46 @@ export const mainSelection = new SelectionManager(new SingleSelection([], ItemTy
     };
     validMove.forEach(highlightPosition);
     validTarget.forEach(highlightPosition);
-    return new SingleSelection(validMove.concat(validTarget), ItemType.Grid, "请选择要移动到的位置", (selectedGrid) => {
-        let pos = selectedGrid.data;
-        if (pos.integerGrid().owner !== null) {
-            return validTarget.some((item) => item.nearby(pos));
-        }
-        else {
-            return validMove.some((item) => item.nearby(pos));
-        }
+    validSwap.forEach(highlightPosition);
+    const allowedPositions = exactPositions([...validMove, ...validTarget, ...validSwap]);
+    return new SingleSelection(allowedPositions, ItemType.Grid, "请选择要移动到的位置", (selectedGrid) => {
+        const pos = selectedGrid.data;
+        return allowedPositions.some((item) => item.nearby(pos));
     });
 })
     .final((results) => {
-    let selectedPiece = results[0].data;
-    let selectedTarget = results[1].data.integerGrid();
+    const selectedPiece = results[0].data;
+    const rawTarget = results[1].data;
+    const selectedTarget = new Position(rawTarget.x, rawTarget.y, true);
+    const targetPiece = selectedTarget.exactOwner;
     let success = false;
-    if (selectedTarget.owner !== null) {
-        success = selectedPiece.attack(selectedTarget.owner);
-        console.log(selectedPiece, "attack", selectedTarget.owner, success);
+    if (targetPiece !== null && targetPiece.team !== selectedPiece.team) {
+        if (selectedPiece.attackTargets.some((item) => item.nearby(selectedTarget))) {
+            recordTrajectoryAction({
+                kind: "attack",
+                pieceId: selectedPiece.id,
+                targetPieceId: targetPiece.id,
+                targetX: targetPiece.position.x,
+                targetY: targetPiece.position.y,
+            });
+            success = selectedPiece.attack(targetPiece);
+        }
+        console.log(selectedPiece, "attack", targetPiece, success);
     }
-    else {
+    else if (targetPiece !== null && targetPiece.team === selectedPiece.team) {
+        if (runSwapTargets(selectedPiece).includes(targetPiece)) {
+            recordTrajectoryAction({ kind: "swap", pieceId: selectedPiece.id, targetPieceId: targetPiece.id });
+            success = runSwapExecute(selectedPiece, targetPiece);
+        }
+        console.log(selectedPiece, "swap", targetPiece, success);
+    }
+    else if (selectedPiece.destinations.some((item) => item.nearby(selectedTarget))) {
+        recordTrajectoryAction({
+            kind: "move",
+            pieceId: selectedPiece.id,
+            x: selectedTarget.x,
+            y: selectedTarget.y,
+        });
         success = selectedPiece.move(selectedTarget);
         console.log(selectedPiece, "move", selectedTarget, success);
     }

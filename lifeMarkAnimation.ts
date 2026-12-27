@@ -24,13 +24,14 @@
 
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
 import {
-    DEATH_MARK_FEATHER_SVG,
-    LIFE_MARK_CLOVER_SVG,
     LifeMarkGrantStep,
     LifeMarkReviveStep,
     LifeMarkShatterStep,
     LifeMarkTickResult,
+    MarkKind,
     lifeMarkIconElement,
+    markGhostClass,
+    markIconSvg,
 } from "./lifeMark.js";
 
 /** 金光展示的时间。 */
@@ -87,10 +88,10 @@ function placeAt(element: HTMLElement, x: number, y: number) {
     element.style.top = `${y}px`;
 }
 
-function createGhost(className: string, kind: "life" | "death" = "life") {
+function createGhost(className: string, kind: MarkKind = "life") {
     const icon = document.createElement("span");
-    icon.className = `life-mark-ghost ${className}${kind === "death" ? " death-mark-ghost" : ""}`;
-    icon.innerHTML = kind === "death" ? DEATH_MARK_FEATHER_SVG : LIFE_MARK_CLOVER_SVG;
+    icon.className = `life-mark-ghost ${className}${markGhostClass(kind)}`;
+    icon.innerHTML = markIconSvg(kind);
     return icon;
 }
 
@@ -100,7 +101,9 @@ async function playGrant(grants: LifeMarkGrantStep[]) {
     if (grants.length === 0) return;
 
     // 1. 金光：所有被选中的棋子一起亮起来。
-    grants.forEach((grant) => grant.piece.htmlElement?.classList.add("mark-granting"));
+    grants.forEach((grant) =>
+        grant.piece.htmlElement?.classList.add("mark-granting", `mark-granting-${grant.kind ?? "life"}`)
+    );
     // 2. 新印记先藏好，等轮到它再出现。
     grants.forEach((grant) => {
         lifeMarkIconElement(grant.piece, grant.before)?.classList.add("life-mark-icon-pending");
@@ -124,7 +127,7 @@ async function playGrant(grants: LifeMarkGrantStep[]) {
 
     await sleep(GRANT_TAIL);
     grants.forEach((grant) => {
-        grant.piece.htmlElement?.classList.remove("mark-granting");
+        grant.piece.htmlElement?.classList.remove("mark-granting", `mark-granting-${grant.kind ?? "life"}`);
         lifeMarkIconElement(grant.piece, grant.before)?.classList.remove(
             "life-mark-icon-pop",
             "life-mark-icon-pending"
@@ -135,7 +138,7 @@ async function playGrant(grants: LifeMarkGrantStep[]) {
 /* ------------------------------ 结算 ------------------------------ */
 
 /** 败者的印记在原地碎裂。 */
-function spawnShatter(layer: HTMLElement, entries: LifeMarkShatterStep[], fallbackKind: "life" | "death" = "life") {
+function spawnShatter(layer: HTMLElement, entries: LifeMarkShatterStep[], fallbackKind: MarkKind = "life") {
     let created = 0;
     for (const entry of entries) {
         const element = entry.piece.htmlElement;
@@ -271,7 +274,7 @@ export async function playLifeMarkSequence(result: LifeMarkTickResult): Promise<
     } finally {
         // 万一中途被打断，别把棋子的金光和隐藏的图标留在场上。
         result.grants.forEach((grant) => {
-            grant.piece.htmlElement?.classList.remove("mark-granting");
+            grant.piece.htmlElement?.classList.remove("mark-granting", `mark-granting-${grant.kind ?? "life"}`);
             lifeMarkIconElement(grant.piece, grant.before)?.classList.remove(
                 "life-mark-icon-pop",
                 "life-mark-icon-pending"

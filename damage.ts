@@ -14,6 +14,10 @@ export function setDamageNumbersSuppressed(suppressed: boolean) {
     damageNumbersSuppressed = suppressed;
 }
 
+export function isDamageNumbersSuppressed() {
+    return damageNumbersSuppressed;
+}
+
 /**
  * 在指定屏幕坐标展示一个伤害数字。
  * @param sourceTeam 伤害来源阵营（null 视为无来源，沿用黑色字）；仅影响配色。
@@ -96,7 +100,7 @@ export class Damage {
     actualLoss: number = 0;
     targetDied: boolean = false;
     savedFromDeath: boolean = false;
-    /** 若被「渎死」的致死保护拦下，记录触发的那条效果。 */
+    /** 若被「渎死」持有者自身的一击致死保护拦下，记录触发的那条效果。 */
     savedBy: StatusEffect | null = null;
     quasiMoveTarget: (piece: Piece, target: Piece) => Position;
     repelTarget: (piece: Piece, target: Piece) => Position;
@@ -153,9 +157,12 @@ export class Damage {
         if (this.target.damaged(this) === true) {
             this.source?.move(position);
         } else {
-            let virtualMarker = Piece.virtualPiece(this.target.position);
-            this.source ? this.target.move(this.repelTarget(this.source, this.target)) : null;
-            this.source?.move(this.quasiMoveTarget(this.source, virtualMarker));
+            // 空之隙（方格内部半整数坐标）中的棋子不受任何击退；同时不触发非致死前压进入异常位置。
+            if (!this.target.position.isVoidInterior()) {
+                let virtualMarker = Piece.virtualPiece(this.target.position);
+                this.source ? this.target.move(this.repelTarget(this.source, this.target)) : null;
+                this.source?.move(this.quasiMoveTarget(this.source, virtualMarker));
+            }
         }
         TriggerManager.trigger(DamageTrigger.event, this);
         runDamageAppliedHooks({

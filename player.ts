@@ -1,8 +1,16 @@
 import { ActionCard } from "./actionCard.js";
+import {
+    cancelCardShowcaseEffects,
+    hideCardShowcase,
+    showCardShowcase,
+} from "./cardShowcase.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 import { isInteractionLocked } from "./interactionLock.js";
-import { getCurrentSelection, mainSelection } from "./selection.js";
-import { onWorldRestored } from "./world.js";
+import { isCardUseBanned, isScriptedInputBlocked } from "./ruleHooks.js";
+import { isGameOver } from "./turnEvents.js";
+import { applyRandomCrackHoles } from "./cardVisuals.js";
+import { cancelCurrentSelection, getCurrentSelection, mainSelection } from "./selection.js";
+import { onWorldRestored, world } from "./world.js";
 
 /** 当前被选中（抬起）的卡牌元素。全局同时只允许选中一张。 */
 let selectedCardElement: HTMLLIElement | null = null;
@@ -23,6 +31,7 @@ export function clearSelectedCard() {
     }
     selectedCardElement = null;
     descriptionPanel.closeTag("action-card");
+    hideCardShowcase();
 }
 
 export class Player {
@@ -46,6 +55,7 @@ export class Player {
         descriptionPanel.refresh();
         descriptionPanel.closeTag("action-card");
         selectedCardElement = null;
+        hideCardShowcase();
         targetUlElement.innerHTML = "";
 
         /*
@@ -70,33 +80,41 @@ export class Player {
 <div class="action-card-description">${card.description}</div>
 </div>`;
             targetUlElement.appendChild(targetLiElement);
+            if (card.rarity === "legendary" && card.theme === "crack") {
+                const frameEl = targetLiElement.querySelector(".action-card-frame") as HTMLElement | null;
+                if (frameEl) applyRandomCrackHoles(frameEl);
+            }
 
             // 点击后向上位移或移回原位；特别地，对于可用卡牌，选中后再次点击则会使用。
             // 当选中了一个卡牌，则会复原当前所有的已选中卡牌。
             // 选中卡牌后、选取目标前，在额外文本框展示完整描述。
+            const banned = isCardUseBanned(card.id);
+            if (banned) targetLiElement.classList.add("card-use-banned");
             targetLiElement.addEventListener("click", () => {
-                // 生之印演出 / 教程弹窗期间不接受操作，避免动画底下把牌打出去。
-                if (isInteractionLocked()) return;
+                // 生之印演出 / 教程弹窗 / 追忆自动重演 / 对局已结束时不接受操作。
+                if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver()) return;
                 if (selectedCardElement === targetLiElement) {
-                    if (usable) {
+                    if (usable && !isCardUseBanned(card.id)) {
+                        const generationBefore = world.generation;
                         card.apply();
-                        // 若这张卡还需要选择目标，完整描述保留到目标选择结束。
+                        if (world.generation !== generationBefore) {
+                            // 卡牌效果内部已整体替换世界（如「逆时之人」回溯）：
+                            // 旧 Player 实例不再属于当前世界，不能对其 splice 或重画手牌覆盖新世界界面。
+                            clearSelectedCard();
+                            return;
+                        }
                         const targetSelection = getCurrentSelection();
-                        const fullDescription = getFullDescription(card);
+                        const isTargeting =
+                            targetSelection !== null && targetSelection !== mainSelection;
                         this.actionCards.splice(i, 1);
                         clearSelectedCard();
                         this.showActionCards();
-                        if (
-                            fullDescription !== null &&
-                            targetSelection !== null &&
-                            targetSelection !== mainSelection
-                        ) {
-                            descriptionPanel.open(card.name, fullDescription, {
-                                tag: "action-card",
-                                source: card,
-                                // 卡牌本身已被移除，贴在卡牌列表上继续显示。
-                                anchor: targetUlElement,
-                                isValid: () => getCurrentSelection() === targetSelection,
+                        // 进入「请选择对象」阶段：在右栏正中悬浮展示放大的卡牌与卡牌故事。
+                        if (isTargeting) {
+                            showCardShowcase(card, () => {
+                                // 点击灰色背景 = 取消这次选目标：走正常取消流程退回卡牌。
+                                cancelCurrentSelection();
+                                clearSelectedCard();
                             });
                         }
                     } else {
@@ -128,5 +146,8 @@ export class Player {
 }
 
 
-// 世界被整体还原时，收起上一局残留的卡牌选中状态与完整描述。
-onWorldRestored(() => clearSelectedCard());
+// 世界被整体还原时，收起上一局残留的卡牌选中状态、完整描述与施放动画。
+onWorldRestored(() => {
+    cancelCardShowcaseEffects();
+    clearSelectedCard();
+});

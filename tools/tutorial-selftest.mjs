@@ -226,11 +226,11 @@ check(toggleButton.innerHTML.includes("教程"), "入口文字是「教程」");
 check(modal() !== null && document.getElementById("tutorial-dialog") !== null, "建立了教程弹窗与对话框");
 check(modalOpen(), "界面建好之后，补弹了那次首次解锁的弹窗");
 check(isTutorialOpen(), "弹窗状态标记为打开");
-check(dialogTitle().textContent === "生之印", "弹窗标题是「生之印」");
+check(dialogTitle().textContent === "印记与传说卡", "弹窗标题是「印记与传说卡」");
 
 const firstParagraph = dialogBody().children[0]?.textContent ?? "";
 check(
-    firstParagraph.startsWith("当棋局进行到一定的阶段，将会定期为双方随机的棋子施加“生之印”。"),
+    firstParagraph.startsWith("棋局推进到一定阶段，双方随机棋子会被赋予印记"),
     "正文第一段是设计稿指定的引导语"
 );
 check(
@@ -275,7 +275,7 @@ check(entries.length === 1, `目录里列出 ${entries.length} 条教程`);
 const entryButton = entries[0]?.children[0];
 check(entryButton !== undefined, "目录条目是一个按钮");
 check(entryButton.disabled === false, "已解锁的条目可以点（未置灰）");
-check(entryButton.textContent === "生之印", "条目显示教程标题");
+check(entryButton.textContent === "印记与传说卡", "条目显示教程标题");
 check(entryButton.children.length === 0, "条目里不挂副标题等小字");
 check(
     document.getElementById("tutorial-subtitle") === null,
@@ -283,7 +283,7 @@ check(
 );
 
 entryButton.onclick();
-check(dialogTitle().textContent === "生之印", "点条目能翻出正文");
+check(dialogTitle().textContent === "印记与传说卡", "点条目能翻出正文");
 const backButton = byClass("tutorial-back");
 check(backButton !== null && backButton.style.display === "inline-block", "正文页显示了「全部教程」返回按钮");
 backButton.onclick();

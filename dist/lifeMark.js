@@ -1,29 +1,19 @@
 /**
- * 「生之印」。
+ * 印记系统（生之印 / 死之印 / 时之印 / 空之印）。
  *
- * 目的：把「子力损耗」变成一种可回收的资源，缓解后期双方进攻棋子不足、
- * 残局靠仕相和兵互相磨的问题。
+ * 规则（新常规模式与四印记实验模式共用骨架）：
+ * 1. 第 10 回合（round 20）首次触发，之后每 7 回合（14 轮 / 手）触发一次。
+ * 2. 每次触发先结算场上积累的印记，再赋予下一种印记：
+ *    - 常规模式（非实验）：生之印 ↔ 死之印交替；结算发放「渎死之人」/「噬生之人」。
+ *    - 实验模式：生 → 死 → 时 → 空 → 生 循环；时之印发「逆时之人」，空之印发「裂空之人」。
+ *      比较双方持有印记总数，多的一方得卡，平手双方各一张（手牌满则作废）；败方碎裂，
+ *      结算后双方印记全部清空。第一次触发场上无印记，只赋予不结算。
+ *    - 赋予：双方各自随机至多 3 个存活棋子各获得 1 枚当前种类的印记。
+ * 3. 每枚印记提供 +200 防御力，可叠加。
+ * 4. 带印棋子受到攻击时，身上的全部印记转移给造成伤害的棋子（夺取）。
+ * 5. 同一棋子同一时刻只持有一种印记；新种类赋予时替换旧种类。
  *
- * 规则（与设计稿一致）：
- * 1. 从第 20 回合（双方各行动一次算一回合，即 round 40）起，每 10 回合触发一次。
- * 2. 每次触发先结算上一轮积累的印记，再赋予新的印记：
- *    - 结算：双方比较持有的印记总数，多的一方复苏一个棋子；
- *      相等则双方各复苏一个。复苏从马 / 炮 / 车中挑「自己剩余数最少」的类型
- *      （并列按 马 → 炮 → 车），且该类型两个出生位置至少有一个空着。
- *      任一条件不满足即视为放弃本次机会。
- *    - 赋予：双方各自随机 3 个存活棋子各获得 1 枚印记。
- *    第一次触发时说明场上还没有印记，所以只会赋予、不会复苏。
- * 3. 每枚生之印提供 +200 防御力，可叠加。
- * 4. 带印棋子受到攻击时，身上的全部生之印转移给造成伤害的棋子（夺取）。
- * 5. 结算完成后，双方的印记全部消耗：胜者的印记用于复苏，败者的印记碎裂消失。
- *    因此每一轮都是一次独立的小争夺，印记不会无限滚雪球。
- * 6. 复苏的棋子满血，并获得 2 回合的初始之护。
- *
- * 实验规则（见 experimental.ts）：第 10 回合起每 7 回合触发一次，生之印与死之印
- * 交替出现（死之印图标为羽毛）；结算不直接复苏，而是向多印方（平手双方）
- * 发放特殊卡「渎死之人」/「噬生之人」，手牌已满则奖励作废；其余赋予、夺取、
- * +200 防御与清零规则相同。
- *
+ * 复苏辅助函数（reviveOne / revivePieceAt）仍保留，供「渎死」与「浴火」调用。
  * 本文件只负责规则与数据，演出交给 lifeMarkAnimation.ts。
  */
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
@@ -34,12 +24,12 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 import { AttributeModifier } from "./attributeProvider.js";
 import { StatusEffect } from "./effect.js";
-import { CLOVER_SVG, FEATHER_SVG } from "./icons.js";
+import { CLOVER_SVG, CUBE_SVG, FEATHER_SVG, HOURGLASS_SVG } from "./icons.js";
 import { giveInitialProtection } from "./initialProtection.js";
 import { pieces } from "./piece.js";
-import { isLifeDeathExperimentActive } from "./experimental.js";
+import { isTimeSpaceExperimentActive } from "./experimental.js";
 import { grantCardToTeam } from "./cardGrant.js";
-import { DESECRATION_CARD_ID, DEVOUR_CARD_ID } from "./specialCardIds.js";
+import { CRACK_CARD_ID, DESECRATION_CARD_ID, DEVOUR_CARD_ID, RETROGRADE_CARD_ID, } from "./specialCardIds.js";
 import { Position } from "./position.js";
 import { fixedRandom } from "./random.js";
 import { DamageTrigger, registerTriggerCodec } from "./trigger.js";
@@ -49,24 +39,76 @@ import { TUTORIAL_LIFE_MARK, unlockTutorial } from "./tutorials.js";
 import { world } from "./world.js";
 export const LIFE_MARK_ID = "lifeMark";
 export const DEATH_MARK_ID = "deathMark";
-export function markIdOfKind(kind) {
-    return kind === "life" ? LIFE_MARK_ID : DEATH_MARK_ID;
+export const TIME_MARK_ID = "timeMark";
+export const SPACE_MARK_ID = "spaceMark";
+export const ALL_MARK_KINDS = ["life", "death", "time", "space"];
+const NORMAL_CYCLE = ["life", "death"];
+const TIME_SPACE_CYCLE = ["life", "death", "time", "space"];
+export const MARK_CONFIG = {
+    life: {
+        id: LIFE_MARK_ID,
+        name: "生之印",
+        svg: CLOVER_SVG,
+        layerClass: "life-mark-icons",
+        iconClass: "",
+        ghostClass: "",
+        rewardCardId: DESECRATION_CARD_ID,
+    },
+    death: {
+        id: DEATH_MARK_ID,
+        name: "死之印",
+        svg: FEATHER_SVG,
+        layerClass: "life-mark-icons death-mark-layer",
+        iconClass: " death-mark-icon",
+        ghostClass: " death-mark-ghost",
+        rewardCardId: DEVOUR_CARD_ID,
+    },
+    time: {
+        id: TIME_MARK_ID,
+        name: "时之印",
+        svg: HOURGLASS_SVG,
+        layerClass: "life-mark-icons time-mark-layer",
+        iconClass: " time-mark-icon",
+        ghostClass: " time-mark-ghost",
+        rewardCardId: RETROGRADE_CARD_ID,
+    },
+    space: {
+        id: SPACE_MARK_ID,
+        name: "空之印",
+        svg: CUBE_SVG,
+        layerClass: "life-mark-icons space-mark-layer",
+        iconClass: " space-mark-icon",
+        ghostClass: " space-mark-ghost",
+        rewardCardId: CRACK_CARD_ID,
+    },
+};
+export function markConfigOf(kind) {
+    return MARK_CONFIG[kind] ?? MARK_CONFIG.life;
 }
-function kindOfMarkId(id) {
-    if (id === LIFE_MARK_ID)
-        return "life";
-    if (id === DEATH_MARK_ID)
-        return "death";
+export function markIconSvg(kind) {
+    return markConfigOf(kind).svg;
+}
+export function markGhostClass(kind) {
+    return markConfigOf(kind).ghostClass;
+}
+export function markIdOfKind(kind) {
+    return markConfigOf(kind).id;
+}
+export function isMarkEffectId(id) {
+    return ALL_MARK_KINDS.some((kind) => MARK_CONFIG[kind].id === id);
+}
+export function kindOfMarkId(id) {
+    for (const kind of ALL_MARK_KINDS) {
+        if (MARK_CONFIG[kind].id === id)
+            return kind;
+    }
     return null;
 }
-/** 每枚印记（生之印 / 死之印相同）提供的防御力。 */
+/** 每枚印记提供的防御力。 */
 const DEFENSE_PER_MARK = 200;
-/** 每次赋予的枚数（均摊给 3 个不同棋子）。 */
+/** 每次赋予的枚数（均摊给至多 3 个不同棋子）。 */
 const MARKS_PER_GRANT = 3;
-/** 标准规则：第一次触发的回合（第 20 回合 = round 40）与间隔（每 10 回合 = 20 手）。 */
-const FIRST_TRIGGER_ROUND = 40;
-const TRIGGER_INTERVAL = 20;
-/** 实验规则：第 10 回合（round 20）首次赋予，每 7 回合（14 手）触发一次。 */
+/** 第 10 回合（round 20）首次赋予，每 7 回合（14 手 / 轮）触发一次。 */
 const EXPERIMENT_FIRST_TRIGGER_ROUND = 20;
 const EXPERIMENT_TRIGGER_INTERVAL = 14;
 /** 复苏棋子获得的初始之护回合数。 */
@@ -95,9 +137,15 @@ function markEffectOfKind(piece, kind) {
     const id = markIdOfKind(kind);
     return piece.statusEffects.find((effect) => effect.id === id && effect.available) ?? null;
 }
-/** 棋子身上的印记效果（生之印或死之印；同一时刻只会存在一种）。 */
+/** 棋子身上的印记效果（四种之一；同一时刻只会存在一种）。 */
 function anyMarkEffectOf(piece) {
-    return (piece.statusEffects.find((effect) => (effect.id === LIFE_MARK_ID || effect.id === DEATH_MARK_ID) && effect.available) ?? null);
+    return piece.statusEffects.find((effect) => isMarkEffectId(effect.id) && effect.available) ?? null;
+}
+/** 棋子身上指定种类印记的枚数。 */
+export function markCountOf(piece, kind) {
+    if (piece.dead)
+        return 0;
+    return markEffectOfKind(piece, kind)?.level ?? 0;
 }
 /**
  * 棋子身上有几枚生之印。阵亡棋子视为 0（印已被夺取）。
@@ -135,14 +183,17 @@ export function totalDeathMarks(team) {
 }
 /** 一方持有的指定种类印记总数。 */
 export function totalMarksOfKind(team, kind) {
-    return kind === "life" ? totalLifeMarks(team) : totalDeathMarks(team);
+    return pieces
+        .filter((piece) => !piece.dead && piece.team === team)
+        .reduce((sum, piece) => sum + markCountOf(piece, kind), 0);
 }
 /* ------------------------------ 棋盘上的印记图标 ------------------------------ */
 /** 四角顺序：①右上 ②左上 ③左下 ④右下（与数学象限一致）。 */
 const ICON_QUADRANTS = ["quad-1", "quad-2", "quad-3", "quad-4"];
-/** 深青底、白色四叶草；死之印是棕色底白羽毛。 */
 export const LIFE_MARK_CLOVER_SVG = CLOVER_SVG;
 export const DEATH_MARK_FEATHER_SVG = FEATHER_SVG;
+export const TIME_MARK_HOURGLASS_SVG = HOURGLASS_SVG;
+export const SPACE_MARK_CUBE_SVG = CUBE_SVG;
 function markLayerOf(piece) {
     const element = piece.htmlElement;
     if (!element)
@@ -175,7 +226,8 @@ export function renderLifeMarkIcons(piece) {
         return;
     const effect = anyMarkEffectOf(piece);
     const count = piece.dead ? 0 : effect?.level ?? 0;
-    const kind = effect?.id === DEATH_MARK_ID ? "death" : "life";
+    const kind = effect ? kindOfMarkId(effect.id) ?? "life" : "life";
+    const config = markConfigOf(kind);
     const layer = markLayerOf(piece);
     if (count <= 0) {
         if (layer) {
@@ -186,20 +238,17 @@ export function renderLifeMarkIcons(piece) {
         }
         return;
     }
-    const layerClass = kind === "death" ? "life-mark-icons death-mark-layer" : "life-mark-icons";
     let target = layer;
     if (!target) {
         target = document.createElement("div");
-        target.className = layerClass;
+        target.className = config.layerClass;
         element.appendChild(target);
     }
-    target.className = layerClass;
-    const iconSvg = kind === "death" ? DEATH_MARK_FEATHER_SVG : CLOVER_SVG;
+    target.className = config.layerClass;
     const visible = Math.min(count, ICON_QUADRANTS.length);
     let html = "";
     for (let index = 0; index < visible; index++) {
-        const kindClass = kind === "death" ? " death-mark-icon" : "";
-        html += `<span class="life-mark-icon ${ICON_QUADRANTS[index]}${kindClass}" data-mark-index="${index}">${iconSvg}</span>`;
+        html += `<span class="life-mark-icon${config.iconClass} ${ICON_QUADRANTS[index]}" data-mark-index="${index}">${config.svg}</span>`;
     }
     if (count > ICON_QUADRANTS.length) {
         html += `<span class="life-mark-count">${count}</span>`;
@@ -228,7 +277,7 @@ function setMarkCount(piece, kind, count) {
     // 清掉已失效的旧印记效果，以及清零目标种类；移除前必须先 disable 关联修饰器。
     const kept = [];
     for (const effect of piece.statusEffects) {
-        const isMark = effect.id === LIFE_MARK_ID || effect.id === DEATH_MARK_ID;
+        const isMark = isMarkEffectId(effect.id);
         if (isMark && (!effect.available || (effect.id === id && count <= 0))) {
             effect.disable();
             continue;
@@ -246,7 +295,7 @@ function setMarkCount(piece, kind, count) {
         piece.draw();
         return;
     }
-    const name = kind === "life" ? "生之印" : "死之印";
+    const name = markConfigOf(kind).name;
     if (effect) {
         effect.setLevel(count);
         effect.description = `防御力提升 ${count * DEFENSE_PER_MARK}`;
@@ -267,11 +316,14 @@ function setMarkCount(piece, kind, count) {
 export function addMarks(piece, kind, count) {
     if (piece.dead)
         return;
-    const current = kind === "life" ? lifeMarkCount(piece) : deathMarkCount(piece);
-    // 同一棋子不会同时保留另一种印记：切换种类前先清掉旧种类。
-    const otherKind = kind === "life" ? "death" : "life";
-    if (count > 0 && markEffectOfKind(piece, otherKind))
-        setMarkCount(piece, otherKind, 0);
+    const current = markCountOf(piece, kind);
+    // 同一棋子不会同时保留其他种类印记：切换种类前先清掉所有其他印记。
+    if (count > 0) {
+        for (const other of ALL_MARK_KINDS) {
+            if (other !== kind && markEffectOfKind(piece, other))
+                setMarkCount(piece, other, 0);
+        }
+    }
     setMarkCount(piece, kind, Math.max(0, current + count));
 }
 /**
@@ -292,10 +344,10 @@ function clearMarks(team) {
     pieces.forEach((piece) => {
         if (piece.team !== team)
             return;
-        if (lifeMarkCount(piece) > 0)
-            setMarkCount(piece, "life", 0);
-        if (deathMarkCount(piece) > 0)
-            setMarkCount(piece, "death", 0);
+        for (const kind of ALL_MARK_KINDS) {
+            if (markCountOf(piece, kind) > 0)
+                setMarkCount(piece, kind, 0);
+        }
     });
 }
 /**
@@ -303,12 +355,10 @@ function clearMarks(team) {
  */
 function snapshotMarks(team, kind = "life") {
     return pieces
-        .filter((piece) => !piece.dead &&
-        piece.team === team &&
-        (kind === "life" ? lifeMarkCount(piece) : deathMarkCount(piece)) > 0)
+        .filter((piece) => !piece.dead && piece.team === team && markCountOf(piece, kind) > 0)
         .map((piece) => ({
         piece,
-        count: kind === "life" ? lifeMarkCount(piece) : deathMarkCount(piece),
+        count: markCountOf(piece, kind),
         kind,
     }));
 }
@@ -335,8 +385,7 @@ let LifeMarkTrigger = class LifeMarkTrigger extends DamageTrigger {
             return;
         const kind = kindOfMarkId(effect.id) ?? "life";
         setMarkCount(victim, kind, 0);
-        const attackerCurrent = kind === "life" ? lifeMarkCount(attacker) : deathMarkCount(attacker);
-        setMarkCount(attacker, kind, attackerCurrent + count);
+        addMarks(attacker, kind, count);
         lifeMarkStats.stolen += count;
     }
 };
@@ -359,9 +408,9 @@ function grantMarks(team, currentRound, kind = "life") {
         const target = pool.splice(at, 1)[0];
         if (!target)
             break;
-        const before = kind === "life" ? lifeMarkCount(target) : deathMarkCount(target);
+        const before = markCountOf(target, kind);
         addMarks(target, kind, 1);
-        const after = kind === "life" ? lifeMarkCount(target) : deathMarkCount(target);
+        const after = markCountOf(target, kind);
         steps.push({ piece: target, before, after, team, kind });
         lifeMarkStats.granted++;
     }
@@ -429,10 +478,10 @@ export function reviveOne(team) {
     return { team, piece: fallen, spot };
 }
 /**
- * 实验规则：结算当前印记种类，印记多的一方（相等则双方）获得对应的特殊卡，
- * 不再直接复苏棋子。印记照样全部消耗。
+ * 结算指定种类的印记：印记多的一方（相等则双方）获得对应的传说卡，
+ * 不直接复苏棋子。印记全部消耗。
  */
-function settleExperimentalMarks(kind) {
+export function settleMarksOfKind(kind) {
     const red = totalMarksOfKind(Team.Red, kind);
     const black = totalMarksOfKind(Team.Black, kind);
     const result = { shattered: [], revives: [], rewards: [] };
@@ -443,64 +492,21 @@ function settleExperimentalMarks(kind) {
         winners.push(Team.Red);
     if (black >= red)
         winners.push(Team.Black);
-    const loser = red > black ? Team.Black : black > red ? Team.Red : null;
-    if (loser !== null)
-        result.shattered = snapshotMarks(loser, kind);
-    const cardId = kind === "life" ? DESECRATION_CARD_ID : DEVOUR_CARD_ID;
+    // 双方印记都纳入碎裂/消散演出数据（胜者的印记兑换成卡，败者的碎裂）。
+    result.shattered = [...snapshotMarks(Team.Red, kind), ...snapshotMarks(Team.Black, kind)];
+    const cardId = markConfigOf(kind).rewardCardId;
     for (const team of winners) {
         const granted = grantCardToTeam(team, cardId);
         result.rewards.push({ team, cardId, granted });
     }
-    // 结算即消耗：胜者的印记换成奖励卡，败者的印记碎裂消失。
     lifeMarkStats.consumed += red + black;
     clearMarks(Team.Red);
     clearMarks(Team.Black);
     return result;
 }
-/**
- * 结算印记。
- * 标准规则：持有更多的一方复苏一个；两边相同则各复苏一个；结算后全部消耗。
- * 实验规则：按当前印记种类发放奖励卡（不直接复苏），印记同样全部消耗。
- */
+/** 结算当前轮换到的印记种类。 */
 export function settleLifeMarks() {
-    if (isLifeDeathExperimentActive()) {
-        return settleExperimentalMarks(world.markKind ?? "life");
-    }
-    const red = totalLifeMarks(Team.Red);
-    const black = totalLifeMarks(Team.Black);
-    const result = {
-        shattered: [],
-        revives: [],
-        rewards: [],
-    };
-    if (red === 0 && black === 0)
-        return result;
-    const winners = [];
-    if (red >= black)
-        winners.push(Team.Red);
-    if (black >= red)
-        winners.push(Team.Black);
-    const loser = red > black ? Team.Black : black > red ? Team.Red : null;
-    if (loser !== null)
-        result.shattered = snapshotMarks(loser, "life");
-    for (const team of winners) {
-        // 先记下印记原本在谁身上：复苏会清空它们，演出要用这份快照。
-        const sources = snapshotMarks(team, "life");
-        const spent = sources.reduce((sum, entry) => sum + entry.count, 0);
-        const step = reviveOne(team);
-        if (step !== null) {
-            result.revives.push({ ...step, spent, sources });
-        }
-        else if (sources.length > 0) {
-            // 放弃机会：印记一样会被消耗，让它们跟着碎裂掉，玩家才看得明白。
-            result.shattered.push(...sources);
-        }
-    }
-    // 结算即消耗：胜者的印记用来复苏，败者的印记碎裂消失。
-    lifeMarkStats.consumed += red + black;
-    clearMarks(Team.Red);
-    clearMarks(Team.Black);
-    return result;
+    return settleMarksOfKind(world.markKind ?? "life");
 }
 /* ------------------------------ 每轮驱动 ------------------------------ */
 /** 机制总开关（方便做 A/B 对比或临时关闭）。 */
@@ -544,12 +550,9 @@ export function setLastTickedRound(value) {
  * 判断某个回合是否应该触发。
  */
 export function isLifeMarkRound(currentRound) {
-    const experimental = isLifeDeathExperimentActive();
-    const first = experimental ? EXPERIMENT_FIRST_TRIGGER_ROUND : FIRST_TRIGGER_ROUND;
-    const interval = experimental ? EXPERIMENT_TRIGGER_INTERVAL : TRIGGER_INTERVAL;
-    if (currentRound < first)
+    if (currentRound < EXPERIMENT_FIRST_TRIGGER_ROUND)
         return false;
-    return (currentRound - first) % interval === 0;
+    return (currentRound - EXPERIMENT_FIRST_TRIGGER_ROUND) % EXPERIMENT_TRIGGER_INTERVAL === 0;
 }
 /**
  * 每个回合开始时调用一次。
@@ -565,39 +568,27 @@ export function tickLifeMarks(currentRound) {
     world.lastTickedRound = currentRound;
     // 第一次触发时解锁教程。解锁会同步弹出说明，动画会等说明关掉再开始。
     const unlockedTutorial = unlockTutorial(TUTORIAL_LIFE_MARK);
-    if (isLifeDeathExperimentActive()) {
-        const settledKind = world.markKind;
-        // 先结算上一轮积累的印记（按当前种类发奖励卡）。
-        const settlement = settleLifeMarks();
-        // 再赋予另一种印记：生 → 死 → 生 轮换。
-        const nextKind = settledKind === "life" ? "death" : "life";
-        const grants = [
-            ...grantMarks(Team.Red, currentRound, nextKind),
-            ...grantMarks(Team.Black, currentRound, nextKind),
-        ];
-        world.markKind = nextKind;
-        return {
-            round: currentRound,
-            kind: nextKind,
-            settledKind,
-            grants,
-            shattered: settlement.shattered,
-            revives: settlement.revives,
-            rewards: settlement.rewards,
-            unlockedTutorial,
-        };
-    }
-    // 标准规则：先结算上一轮积累的生之印，再赋予新的生之印。
-    const settlement = settleLifeMarks();
-    const grants = [...grantMarks(Team.Red, currentRound), ...grantMarks(Team.Black, currentRound)];
+    const cycle = isTimeSpaceExperimentActive() ? TIME_SPACE_CYCLE : NORMAL_CYCLE;
+    const prevKind = world.markKind;
+    const settledKind = prevKind;
+    const nextKind = prevKind === null
+        ? "life"
+        : cycle[(cycle.indexOf(prevKind) + 1) % cycle.length] ?? "life";
+    // 先结算场上已有的印记（首轮 prevKind 为 null，结算自然为空）。
+    const settlement = prevKind === null ? { shattered: [], revives: [], rewards: [] } : settleMarksOfKind(prevKind);
+    const grants = [
+        ...grantMarks(Team.Red, currentRound, nextKind),
+        ...grantMarks(Team.Black, currentRound, nextKind),
+    ];
+    world.markKind = nextKind;
     return {
         round: currentRound,
-        kind: "life",
-        settledKind: "life",
+        kind: nextKind,
+        settledKind,
         grants,
         shattered: settlement.shattered,
         revives: settlement.revives,
-        rewards: [],
+        rewards: settlement.rewards,
         unlockedTutorial,
     };
 }

@@ -1,18 +1,15 @@
 /**
- * 多人对战 · 实验性功能。
+ * 多人对战 · 实验性功能开关。
  *
- * 首页的「实验性功能」复选框把开关写入 localStorage；只有 multiplayer.ts 在开局前
- * 读取它并调用 initExperimental()，所以人机对战始终按标准规则运行。
+ * 现在的模式划分：
+ * - 常规模式（首页不勾选实验，`world.experiment === null`）：
+ *   生之印 / 死之印自第 10 回合（round 20）起每 7 回合（14 轮）轮换，结算发放
+ *   「渎死之人」「噬生之人」传说卡（不再直接复苏），附带浴火 / 渎死 / 噬生 / 凋零规则。
+ * - 新实验模式（勾选实验，`world.experiment === "timeSpaceMarks"`）：
+ *   生 → 死 → 时 → 空 四种印记循环轮转；时之印发「逆时之人」，空之印发「裂空之人」，
+ *   生/死之印仍发「渎死之人」「噬生之人」。「逆时之人」与「裂空之人」只在此模式出现。
  *
- * 同一时间最多启用一个实验（见 CURRENT_EXPERIMENT）——不做多个实验并行。
- * 当前实验：生/死之印轮换 + 奖励特殊卡「渎死之人」「噬生之人」+ 浴火/渎死/噬生/凋零。
- * - 实验规则通过 isLifeDeathExperimentActive() 在规则模块内分支；
- * - 仍然保留标准开局的 3 回合初始之护；
- * - 实验 id 会写进世界快照，读档时标记不一致的存档会被忽略。
- *
- * 实验还可以通过两个钩子介入：
- * - setup(base)：开局初始化时调用，可调用/不调用 base.applyInitialProtection()；
- * - onRoundRules(round)：每回合基础规则结算完成后调用（必须幂等，悔棋/读档会重算该回合）。
+ * 实验 id 会写进世界快照；读档时实验标记不一致的存档会被忽略（save.ts 已处理）。
  */
 
 import { applyInitialProtection } from "./initialProtection.js";
@@ -22,7 +19,7 @@ import { world } from "./world.js";
 export const EXPERIMENTAL_STORAGE_KEY = "qianning.experimental.v1";
 
 export interface ExperimentSetupContext {
-    /** 执行标准开局的初始之护（全体棋子防御力 +11000，持续 3 回合）。 */
+    /** 执行开局的初始之护（全体棋子防御力加成，持续 3 回合）。 */
     applyInitialProtection(): void;
 }
 
@@ -40,26 +37,21 @@ export interface Experiment {
 }
 
 /** 当前实验的稳定 id（写入存档用于读档校验）。 */
-export const CURRENT_EXPERIMENT_ID = "lifeDeathMarks";
+export const CURRENT_EXPERIMENT_ID = "timeSpaceMarks";
 
-/**
- * 当前正在测试的实验。同一时间只能有一个：要换实验就直接改这里。
- *
- * 本实验包含：生/死之印轮换、第 10 回合启动与 7 回合周期、结算发特殊卡
- * 「渎死之人」「噬生之人」，以及这两张卡带来的「浴火 / 渎死 / 噬生 / 凋零」。
- */
+/** 当前正在测试的实验：时/空之印与「逆时之人」「裂空之人」。 */
 export const CURRENT_EXPERIMENT: Experiment = {
     id: CURRENT_EXPERIMENT_ID,
-    name: "生/死之印·渎死与噬生",
-    description: "生/死之印自第 10 回合起每 7 回合轮换，结算改为发放「渎死之人」「噬生之人」；开局仍保留初始之护。",
+    name: "四象印记·逆时与裂空",
+    description:
+        "生/死/时/空四种印记循环轮转并发放对应传说卡；「逆时之人」回溯时间进入「追忆」，「裂空之人」开启「空之隙」空间。",
     setup(base) {
-        // 保留标准开局的 3 回合初始之护。
         base.applyInitialProtection();
     },
 };
 
-/** 当前对局是否启用了上述实验规则（仅多人模式且首页开关开启时）。 */
-export function isLifeDeathExperimentActive(): boolean {
+/** 当前对局是否启用了新实验规则（四印记 + 逆时/裂空）。 */
+export function isTimeSpaceExperimentActive(): boolean {
     return activeExperiment !== null && activeExperiment.id === CURRENT_EXPERIMENT_ID;
 }
 
@@ -76,8 +68,7 @@ export function isExperimentalEnabled(): boolean {
 
 /**
  * 多人对战入口在开局前调用一次，决定本局是否启用当前实验。
- * 未调用它的入口（人机对战）不会启用任何实验。
- * @returns 本局生效的实验；开关关闭时为 null。
+ * @returns 本局生效的实验；开关关闭时为 null（常规模式）。
  */
 export function initExperimental(): Experiment | null {
     activeExperiment = isExperimentalEnabled() ? CURRENT_EXPERIMENT : null;
@@ -89,14 +80,14 @@ export function getActiveExperiment(): Experiment | null {
     return activeExperiment;
 }
 
-/** 本局生效的实验 id；标准规则为 null。会写入世界快照用于读档校验。 */
+/** 本局生效的实验 id；常规规则为 null。会写入世界快照用于读档校验。 */
 export function getActiveExperimentId(): string | null {
     return activeExperiment?.id ?? null;
 }
 
 /**
  * 开局初始化（由 setupGame 调用）：把实验标记写进世界，再执行实验的 setup 钩子；
- * 没有实验或实验没有提供 setup 时，按标准流程施加初始之护。
+ * 常规模式也保留开局初始之护。
  */
 export function applyExperimentalSetup() {
     world.experiment = getActiveExperimentId();
@@ -107,7 +98,7 @@ export function applyExperimentalSetup() {
     }
 }
 
-/** 每回合基础规则结算的末尾调用（由 runRoundRules 调用）。 */
+/** 每轮规则结算的末尾调用（由 runRoundRules 调用）。 */
 export function runExperimentalRoundRules(round: number) {
     activeExperiment?.onRoundRules?.(round);
 }

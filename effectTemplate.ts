@@ -2,6 +2,7 @@ import { AttributeModifier } from "./attributeProvider.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
 import { registerTickActionFactory, StatusEffect, TickActionStrategy } from "./effect.js";
+import { showHealNumber } from "./healVisuals.js";
 import { Piece } from "./piece.js";
 import { round } from "./round.js";
 import { TypeRegistry } from "./serialize.js";
@@ -126,7 +127,11 @@ class RegenerationTickAction extends TickActionStrategy {
     action(target: Piece): void {
         let limit = target.maxHealth.result;
         let scale = 0.03 + this.level * 0.03;
+        const before = target.health;
         target.health = Math.min(target.health + scale * limit, limit);
+        if (!target.dead && target.health > before) {
+            showHealNumber(target, target.health - before);
+        }
     }
     serializeData() {
         return { kind: "RegenerationTickAction", level: this.level };

@@ -68,6 +68,9 @@ export function captureWorld() {
         experiment: world.experiment,
         lastTickedRound: Number.isFinite(world.lastTickedRound) ? world.lastTickedRound : null,
         markKind: world.markKind,
+        retrograde: world.retrograde === null || world.retrograde === undefined ? null : clonePlain(world.retrograde),
+        voidEntrances: clonePlain(world.voidEntrances ?? []),
+        actionHistory: clonePlain(world.actionHistory ?? []),
         nextModifierId: world.nextModifierId,
         modifiers,
         pieces: world.pieces.map(pieceToData),
@@ -190,7 +193,16 @@ export function worldFromData(data) {
         data.lastTickedRound === null || data.lastTickedRound === undefined
             ? -Infinity
             : data.lastTickedRound;
-    next.markKind = data.markKind === "life" || data.markKind === "death" ? data.markKind : null;
+    next.markKind =
+        data.markKind === "life" ||
+            data.markKind === "death" ||
+            data.markKind === "time" ||
+            data.markKind === "space"
+            ? data.markKind
+            : null;
+    next.retrograde = data.retrograde === undefined || data.retrograde === null ? null : clonePlain(data.retrograde);
+    next.voidEntrances = clonePlain(data.voidEntrances ?? []);
+    next.actionHistory = clonePlain(data.actionHistory ?? []);
     next.modifiers = modifiers;
     next.nextModifierId = data.nextModifierId;
     next.pieces = pieces;

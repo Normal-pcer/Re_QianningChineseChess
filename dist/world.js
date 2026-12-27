@@ -18,8 +18,14 @@ export class World {
     triggers = [];
     schedules = [];
     lastTickedRound = -Infinity;
-    /** 实验性规则下当前/即将赋予的印记种类："life" | "death"；null 表示尚未赋予过。 */
+    /** 当前场上/即将赋予的印记种类："life" | "death" | "time" | "space"；null 表示尚未赋予过。 */
     markKind = null;
+    /** 时之印 / 逆时等规则的世界级扩展数据（纯 JSON，随快照保存）。 */
+    retrograde = null;
+    /** 空之隙入口列表（纯数据：中心格点、阵营颜色、到期轮号等）。 */
+    voidEntrances = [];
+    /** 近期每手的行动意图日志（纯数据，供「逆时之人」提取既定轨迹；随快照保存）。 */
+    actionHistory = [];
     seed = 0;
     /** 本局启用的实验性功能 id；标准规则为 null。随世界快照保存与还原。 */
     experiment = null;

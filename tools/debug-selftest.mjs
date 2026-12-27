@@ -4,17 +4,15 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
 const distDir = path.join(projectRoot, "dist");
-const tempDir = path.join(__dirname, ".tmp-debugmode");
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "qianning-debug-test-"));
 const EXPERIMENTAL_KEY = "qianning.experimental.v1";
-
-fs.rmSync(tempDir, { recursive: true, force: true });
-fs.mkdirSync(tempDir, { recursive: true });
 for (const file of fs.readdirSync(distDir)) {
     if (!file.endsWith(".js")) continue;
     fs.copyFileSync(path.join(distDir, file), path.join(tempDir, file));
@@ -467,6 +465,6 @@ try {
 check(!previewThrew && currentRound() === beforePreviewRound, "预览结算动画不抛错也不改动局面");
 check(elementById("debug-status").innerText.includes("结算动画"), "预览后状态栏给出结算动画提示");
 
-fs.rmSync(tempDir, { recursive: true, force: true });
+try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
 out(failed === 0 ? "\n✅ 调试模式自测全部通过" : `\n❌ 有 ${failed} 项未通过`);
 process.exitCode = failed === 0 ? 0 : 1;

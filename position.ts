@@ -129,8 +129,18 @@ export class Position extends PositionedItem {
     }
 
     nearby(other: Position, distance = null) {
-        if (distance === null) return this.integerGrid().equals(other.integerGrid());
+        if (distance === null) return this.equals(other);
         else return this.squareEuclideanDistance(other) < distance * distance;
+    }
+
+    /** 是否为「方格内部」的半整数坐标（x、y 均带 .5，表示位于空之隙）。 */
+    isVoidInterior(): boolean {
+        return isHalfIntegerValue(this.x) && isHalfIntegerValue(this.y);
+    }
+
+    /** 是否为棋盘上的整数格点坐标。 */
+    isIntegerGridPos(): boolean {
+        return Number.isInteger(this.x) && Number.isInteger(this.y) && this.x >= 0 && this.x <= 8 && this.y >= 0 && this.y <= 9;
     }
 
     manhattanDistance(other: Position) {
@@ -168,7 +178,21 @@ export class Position extends PositionedItem {
 
     get owner(): Piece | null {
         for (let piece of pieces) {
-            if (piece.position.x == this.x && piece.position.y == this.y) {
+            if (!piece.dead && piece.position.x == this.x && piece.position.y == this.y) {
+                return piece;
+            }
+        }
+        return null;
+    }
+
+    /** 精确坐标（不取整）上的存活棋子；用于方格内部半整数位置。 */
+    get exactOwner(): Piece | null {
+        for (let piece of pieces) {
+            if (
+                !piece.dead &&
+                Math.abs(piece.position.x - this.x) < 1e-6 &&
+                Math.abs(piece.position.y - this.y) < 1e-6
+            ) {
                 return piece;
             }
         }
@@ -176,11 +200,28 @@ export class Position extends PositionedItem {
     }
 
     toString() {
-        if (0 <= this.x && this.x <= 8 && 0 <= this.y && this.y <= 9) {
+        if (this.isIntegerGridPos()) {
             let letterX = String.fromCharCode("A".charCodeAt(0) + this.x);
             let numberY = this.y.toString();
             return letterX + numberY;
         }
+        if (
+            this.isVoidInterior() &&
+            this.x >= 0.5 &&
+            this.x <= 7.5 &&
+            this.y >= 0.5 &&
+            this.y <= 8.5
+        ) {
+            // 半格 x 用右侧相邻列的小写字母表示：0.5→b、1.5→c …… 7.5→i；y 直接保留小数。
+            const letterX = String.fromCharCode("a".charCodeAt(0) + Math.floor(this.x) + 1);
+            const numberY = Number(this.y.toFixed(1)).toString();
+            return letterX + numberY;
+        }
         return `(${this.x}, ${this.y})`;
     }
+}
+
+export function isHalfIntegerValue(value: number): boolean {
+    if (!Number.isFinite(value)) return false;
+    return Math.abs(value - Math.floor(value) - 0.5) < 1e-6;
 }

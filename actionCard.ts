@@ -1,7 +1,13 @@
 import { AttributeModifier } from "./attributeProvider.js";
 import { returnCardById } from "./cardLooting.js";
+import {
+    castCardToTarget,
+    hideCardShowcase,
+    screenPointOfPiece,
+} from "./cardShowcase.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
+import { defaultQuasiMoveTargets, repelSuccessProbability } from "./defaultDamageBehaviors.js";
 import { filterGrids, ray } from "./defaultMovingBehaviors.js";
 import { StatusEffect } from "./effect.js";
 import {
@@ -10,13 +16,17 @@ import {
     StrengthEffectTemplate,
     WeaknessEffectTemplate,
 } from "./effectTemplate.js";
-import { Piece, PieceType } from "./piece.js";
+import { showHealNumber } from "./healVisuals.js";
+import { recordTrajectoryAction } from "./ruleHooks.js";
+import { damageFloatLimit, Piece, PieceType } from "./piece.js";
 import {
     PieceActionStrategy,
     PieceAttackingStrategy,
     PieceMovingStrategy,
 } from "./pieceStrategy.js";
 import { Position } from "./position.js";
+import { fixedRandom } from "./random.js";
+import { getCurrentTeam, round } from "./round.js";
 import {
     getCurrentSelection,
     ItemType,
@@ -31,7 +41,7 @@ import { Vector2 } from "./vector.js";
 /** 卡牌稀有度。传奇卡会获得专属的流动光效与配色（目前仍由生/死之印结算发放）。 */
 export type CardRarity = "common" | "legendary";
 /** 传奇卡的视觉主题，决定光效配色；后续新增传奇卡在此扩展。 */
-export type CardTheme = "desecration" | "devour" | "none";
+export type CardTheme = "desecration" | "devour" | "retrograde" | "crack" | "none";
 
 /**
  * 行为卡。
@@ -74,6 +84,16 @@ export abstract class ActionCard extends Serializable {
     apply() {
         this.onApply();
     }
+
+    /** 供「追忆」轨迹复判：卡牌当前对给定目标（棋子或格点）是否满足目标条件（不检查手牌与存活，由调用方判）。 */
+    canTarget(_target: Piece | Position | null): boolean {
+        return true;
+    }
+
+    /** 供「追忆」轨迹重放：不经过选子器，直接对指定目标执行卡牌效果。 */
+    applyTarget(_target: Piece | Position | null): void {
+        this.onApply();
+    }
 }
 
 @TypeRegistry.register()
@@ -103,6 +123,19 @@ export abstract class SelectorActionCard extends ActionCard {
         this.pieceType = pieceType;
     }
 
+    /** 该棋子是否可以被本卡选中。子类可覆盖以追加阵营等限制。 */
+    isValidTarget(piece: Piece): boolean {
+        return piece.type === this.pieceType || this.pieceType === PieceType.None;
+    }
+
+    canTarget(target: Piece | Position | null): boolean {
+        return target instanceof Piece && !target.dead && this.isValidTarget(target);
+    }
+
+    applyTarget(target: Piece | Position | null): void {
+        if (target instanceof Piece) this.final(target);
+    }
+
     onApply(): void {
         // 进行一次选择
         let currentSelection = getCurrentSelection();
@@ -114,9 +147,7 @@ export abstract class SelectorActionCard extends ActionCard {
                 `请选择要应用「${this.name}」的棋子`,
                 (item) => {
                     if (item.data instanceof Piece) {
-                        return (
-                            item.data.type === this.pieceType || this.pieceType === PieceType.None
-                        );
+                        return this.isValidTarget(item.data);
                     }
                     return false;
                 }
@@ -124,13 +155,23 @@ export abstract class SelectorActionCard extends ActionCard {
         )
             .once() // 只能选择一次
             .oncancel((_) => {
+                hideCardShowcase();
                 returnCardById(this.id);
             })
             .replaceWithFinally(currentSelection) // 回到当前选择
             .final((result) => {
-                let target = result[0].data;
+                let target = result[0]?.data;
                 if (target instanceof Piece) {
-                    this.final(target);
+                    recordTrajectoryAction({
+                        kind: "card",
+                        cardId: this.id,
+                        targetKind: "piece",
+                        targetPieceId: target.id,
+                    });
+                    // 悬浮卡存在时先播放消散→粒子飞行，命中瞬间再结算；否则立即结算。
+                    castCardToTarget(this, screenPointOfPiece(target), () => {
+                        this.final(target);
+                    });
                 }
             });
 
@@ -273,7 +314,9 @@ export class InstantHealthPotionActionCard extends SelectorActionCard {
         super("治疗药水", "instantHealthPotion", "选中棋子回复 600 点生命值");
     }
     final(target: Piece): void {
+        const before = target.health;
         target.health = Math.min(target.health + 600, target.maxHealth.result);
+        if (target.health > before) showHealNumber(target, target.health - before);
         target.draw(); // 直接重绘棋子
     }
 }
@@ -563,6 +606,210 @@ export class AreaGunActionCard extends SelectorActionCard {
     }
 }
 
+/* ------------------------------ 横冲直撞 ------------------------------ */
+
+/** 「横冲直撞」的卡牌与状态效果 id。 */
+const RAMPAGE_ID = "rampage";
+/** 本卡生效期间棋子的重量倍率（车 20 → 100，远小于「戴钟之鼎」）。 */
+const RAMPAGE_WEIGHT_MULTIPLIER = 5;
+/** 链条上相邻两枚棋子允许的最大坐标差（2 = 中间空 1 格）；更远则阻断传递。 */
+const RAMPAGE_MAX_LINK_DISTANCE = 2;
+/** 链上友军受到的伤害倍率（与「渎死之人」浴火对友军相同）。 */
+const RAMPAGE_FRIENDLY_DAMAGE_SCALE = 0.2;
+/** 链上友军伤害的生命下限比例（与「渎死之人」相同，锁血 5%）。 */
+const RAMPAGE_FRIENDLY_HEALTH_FLOOR = 0.05;
+
+/** 横冲直撞卡面与状态效果文案（保留原始描述）。 */
+const RAMPAGE_NAME = "横冲直撞";
+const RAMPAGE_DESCRIPTION =
+    "选中的「车」下一次攻击造成的伤害与击退效果可以在直线内传递。";
+const RAMPAGE_FULL_DESCRIPTION =
+    "详细：在本次攻击方向上的棋子将会尝试被推动，推动失败的概率取决于棋子重量。截至第一个推动失败的棋子（包含）均将进行结算，除了第一个被攻击的棋子以外，其他棋子所受伤害的有效攻击力相比上一级减半，并且暴击率减少100%。间隔≥2格的棋子也会阻断传递。";
+
+function isOnBoardGrid(position: Position): boolean {
+    return position.x >= 0 && position.x <= 8 && position.y >= 0 && position.y <= 9;
+}
+
+/** 攻击路径上的一次「尝试推动」：成功概率取决于攻击者与目标重量。 */
+function rollRampagePush(attacker: Piece, target: Piece, index: number): boolean {
+    const chance = repelSuccessProbability(attacker.weight.result, target.weight.result);
+    const roll = fixedRandom("rampagePush", round, attacker.id, target.id, index);
+    return roll < chance;
+}
+
+@TypeRegistry.register()
+class RampageActionStrategy extends PieceActionStrategy {
+    attack(thisPiece: Piece, targetCenter: Piece): boolean {
+        if (targetCenter.team === thisPiece.team) return false;
+
+        // 攻击方向以结算前「车 → 主目标」为准；车的前压与目标位移都不能改变它。
+        const direction = new Vector2(
+            Math.sign(targetCenter.position.x - thisPiece.position.x),
+            Math.sign(targetCenter.position.y - thisPiece.position.y)
+        );
+        if (Math.abs(direction.x) + Math.abs(direction.y) !== 1) return false;
+        const mainTargetPosition = Position.of(targetCenter.position);
+
+        // 1. 沿直线收集候选棋子：坐标差 ≤2（中间最多空 1 格）才继续，否则阻断传递。
+        const candidates: Piece[] = [targetCenter];
+        let last: Piece = targetCenter;
+        while (true) {
+            let position = last.position.add(direction);
+            let distance = 1;
+            let next: Piece | null = null;
+            while (isOnBoardGrid(position)) {
+                const owner = position.owner;
+                if (owner !== null) {
+                    next = owner;
+                    break;
+                }
+                position = position.add(direction);
+                distance++;
+            }
+            if (next === null) break;
+            if (distance > RAMPAGE_MAX_LINK_DISTANCE) break;
+            candidates.push(next);
+            last = next;
+        }
+
+        // 2. 由近到远逐枚做重量判定；第一枚失败者（含）仍会结算，但不再向后传。
+        const chain: Piece[] = [];
+        const pushPassed: boolean[] = [];
+        for (let index = 0; index < candidates.length; index++) {
+            const target = candidates[index];
+            const passed = rollRampagePush(thisPiece, target, index);
+            chain.push(target);
+            pushPassed.push(passed);
+            if (!passed) break;
+        }
+
+        // 3. 预构建伤害对象（伤害由远到近结算，主目标最后）。
+        const virtualSource = Piece.virtualPiece(thisPiece.position);
+        virtualSource.team = thisPiece.team;
+        const stayPut = (piece: Piece) => piece.position;
+        const stayTarget = (_piece: Piece, target: Piece) => target.position;
+
+        const secondaryDamages: Damage[] = [];
+        for (let index = 1; index < chain.length; index++) {
+            const target = chain[index];
+            const isFriendly = target.team === thisPiece.team;
+            const float =
+                fixedRandom(
+                    "damageFloat",
+                    round,
+                    thisPiece.position.toString(),
+                    target.position.toString()
+                ) *
+                    damageFloatLimit *
+                    2 +
+                (1 - damageFloatLimit);
+            let amount = thisPiece.attackDamage.result * Math.pow(0.5, index) * float;
+            if (isFriendly) amount *= RAMPAGE_FRIENDLY_DAMAGE_SCALE;
+            const damage = new Damage(
+                thisPiece.damageType,
+                amount,
+                virtualSource,
+                target,
+                false, // 暴击率减少 100%：后续棋子本次伤害必定不暴击
+                stayPut,
+                stayTarget
+            );
+            damage.isAttack = false;
+            damage.origin = thisPiece;
+            if (isFriendly) damage.withHealthFloor(RAMPAGE_FRIENDLY_HEALTH_FLOOR);
+            secondaryDamages.push(damage);
+        }
+
+        const mainDamage = thisPiece.SimulateAttack(targetCenter);
+        mainDamage.isAttack = true;
+        mainDamage.origin = thisPiece;
+        // 击退与前压改由链式结算统一处理（本次攻击推动至多 1 格）。
+        mainDamage.repelTarget = stayTarget;
+        mainDamage.quasiMoveTarget = stayPut;
+
+        // 4. 伤害由远到近结算：先外围，主目标最后。
+        for (let index = secondaryDamages.length - 1; index >= 0; index--) {
+            const damage = secondaryDamages[index];
+            if (damage.target.team === thisPiece.team && damage.realAmount <= 0) continue;
+            damage.apply();
+        }
+        mainDamage.apply();
+
+        // 5. 位移由远到近执行：重量判定通过、存活且正前方为空的棋子前进 1 格。
+        for (let index = chain.length - 1; index >= 0; index--) {
+            if (!pushPassed[index]) continue;
+            const target = chain[index];
+            if (target.dead) continue;
+            const destination = target.position.add(direction);
+            if (!isOnBoardGrid(destination) || destination.owner !== null) continue;
+            target.move(destination);
+        }
+
+        // 6. 车仍按原规则前压。主目标被击杀时，主伤害结算中车已经进入其原位置。
+        if (!targetCenter.dead) {
+            const virtualMarker = Piece.virtualPiece(mainTargetPosition);
+            const destination = defaultQuasiMoveTargets[thisPiece.damageType](
+                thisPiece,
+                virtualMarker
+            );
+            thisPiece.move(destination);
+        }
+        return true;
+    }
+}
+
+@TypeRegistry.register()
+class RampageActionCardEndTrigger extends DamageTrigger {
+    constructor(public piece: Piece | null, public effect: StatusEffect | null) {
+        super();
+    }
+    action(damage: Damage): void {
+        if (this.piece !== null && damage.source === this.piece && this.effect !== null) {
+            this.effect.disable();
+        }
+    }
+}
+
+@TypeRegistry.register()
+export class RampageActionCard extends SelectorActionCard {
+    constructor() {
+        super(
+            RAMPAGE_NAME,
+            RAMPAGE_ID,
+            RAMPAGE_DESCRIPTION,
+            PieceType.Chariot,
+            RAMPAGE_FULL_DESCRIPTION
+        );
+    }
+
+    isValidTarget(piece: Piece): boolean {
+        return piece.team === getCurrentTeam() && piece.type === PieceType.Chariot;
+    }
+
+    final(piece: Piece): void {
+        // 本卡生效期间：临时提升重量（权重乘区 +4，即 ×5）。
+        let weightModifier = new AttributeModifier(RAMPAGE_WEIGHT_MULTIPLIER - 1);
+        let attackModifier = new AttributeModifier(new RampageActionStrategy());
+        piece.weight.area(1).modify(weightModifier);
+        piece.attackActionCallbackProvider.area(0).modify(attackModifier);
+
+        let effect = new StatusEffect(
+            RAMPAGE_NAME,
+            RAMPAGE_ID,
+            RAMPAGE_DESCRIPTION,
+            [attackModifier, weightModifier],
+            null,
+            null,
+            null,
+            RAMPAGE_FULL_DESCRIPTION
+        );
+        piece.pushEffects(effect);
+
+        // 一次性：下一次主动攻击（主伤害）结算后移除效果及重量加成。
+        TriggerManager.addTrigger(new RampageActionCardEndTrigger(piece, effect));
+    }
+}
+
 
 /* ------------------------------ 卡牌注册表与触发器编解码 ------------------------------ */
 
@@ -594,6 +841,7 @@ const ACTION_CARD_TYPES: Array<[new () => ActionCard, string]> = [
     [WithBellAndTripodActionCard, "withBellAndTripod"],
     [DeterminedResistanceActionCard, "determinedResistance"],
     [AreaGunActionCard, "areaGun"],
+    [RampageActionCard, RAMPAGE_ID],
 ];
 for (const [ctor, id] of ACTION_CARD_TYPES) registerActionCardType(ctor, id);
 
@@ -632,6 +880,25 @@ registerTriggerCodec(AreaGunActionCardEndTrigger, {
         }
         const effect = context.getEffect(data.pieceId, data.effectId ?? null);
         return new AreaGunActionCardEndTrigger(piece, effect);
+    },
+});
+
+registerTriggerCodec(RampageActionCardEndTrigger, {
+    type: "rampageEnd",
+    encode(trigger: RampageActionCardEndTrigger) {
+        return {
+            type: "rampageEnd",
+            pieceId: trigger.piece?.id ?? null,
+            effectId: trigger.effect?.id ?? null,
+        };
+    },
+    decode(data, context) {
+        const piece = context.getPiece(data.pieceId);
+        if (data.pieceId !== null && piece === null) {
+            throw new Error(`横冲直撞结束触发器引用了不存在的棋子 ${data.pieceId}`);
+        }
+        const effect = context.getEffect(data.pieceId, data.effectId ?? null);
+        return new RampageActionCardEndTrigger(piece, effect);
     },
 });
 

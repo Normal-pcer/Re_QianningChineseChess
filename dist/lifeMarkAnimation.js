@@ -22,7 +22,7 @@
  * 这样存档 / 悔棋 / 无头自测都不需要等动画。
  */
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
-import { DEATH_MARK_FEATHER_SVG, LIFE_MARK_CLOVER_SVG, lifeMarkIconElement, } from "./lifeMark.js";
+import { lifeMarkIconElement, markGhostClass, markIconSvg, } from "./lifeMark.js";
 /** 金光展示的时间。 */
 const GLOW_DURATION = 620;
 /** 相邻两枚印记出现的间隔。 */
@@ -78,8 +78,8 @@ function placeAt(element, x, y) {
 }
 function createGhost(className, kind = "life") {
     const icon = document.createElement("span");
-    icon.className = `life-mark-ghost ${className}${kind === "death" ? " death-mark-ghost" : ""}`;
-    icon.innerHTML = kind === "death" ? DEATH_MARK_FEATHER_SVG : LIFE_MARK_CLOVER_SVG;
+    icon.className = `life-mark-ghost ${className}${markGhostClass(kind)}`;
+    icon.innerHTML = markIconSvg(kind);
     return icon;
 }
 /* ------------------------------ 赋予 ------------------------------ */
@@ -87,7 +87,7 @@ async function playGrant(grants) {
     if (grants.length === 0)
         return;
     // 1. 金光：所有被选中的棋子一起亮起来。
-    grants.forEach((grant) => grant.piece.htmlElement?.classList.add("mark-granting"));
+    grants.forEach((grant) => grant.piece.htmlElement?.classList.add("mark-granting", `mark-granting-${grant.kind ?? "life"}`));
     // 2. 新印记先藏好，等轮到它再出现。
     grants.forEach((grant) => {
         lifeMarkIconElement(grant.piece, grant.before)?.classList.add("life-mark-icon-pending");
@@ -104,7 +104,7 @@ async function playGrant(grants) {
     }
     await sleep(GRANT_TAIL);
     grants.forEach((grant) => {
-        grant.piece.htmlElement?.classList.remove("mark-granting");
+        grant.piece.htmlElement?.classList.remove("mark-granting", `mark-granting-${grant.kind ?? "life"}`);
         lifeMarkIconElement(grant.piece, grant.before)?.classList.remove("life-mark-icon-pop", "life-mark-icon-pending");
     });
 }
@@ -237,7 +237,7 @@ export async function playLifeMarkSequence(result) {
     finally {
         // 万一中途被打断，别把棋子的金光和隐藏的图标留在场上。
         result.grants.forEach((grant) => {
-            grant.piece.htmlElement?.classList.remove("mark-granting");
+            grant.piece.htmlElement?.classList.remove("mark-granting", `mark-granting-${grant.kind ?? "life"}`);
             lifeMarkIconElement(grant.piece, grant.before)?.classList.remove("life-mark-icon-pop", "life-mark-icon-pending");
         });
         if (layer.parentElement)

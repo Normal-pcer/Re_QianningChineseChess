@@ -75,8 +75,14 @@ export interface WorldData {
     experiment?: string | null;
     /** null 表示 -Infinity（从未触发）。 */
     lastTickedRound: number | null;
-    /** 实验性规则下的印记轮换状态；旧存档没有该字段。 */
-    markKind?: "life" | "death" | null;
+    /** 印记轮换状态；旧存档没有该字段。 */
+    markKind?: "life" | "death" | "time" | "space" | null;
+    /** 逆时 / 追忆全局状态（纯数据）。 */
+    retrograde?: any;
+    /** 空之隙入口列表（纯数据）。 */
+    voidEntrances?: any[];
+    /** 近期行动意图日志（纯数据）。 */
+    actionHistory?: any[];
     nextModifierId: number;
     modifiers: ModifierData[];
     pieces: PieceData[];
@@ -133,6 +139,9 @@ export function captureWorld(): WorldData {
         experiment: world.experiment,
         lastTickedRound: Number.isFinite(world.lastTickedRound) ? world.lastTickedRound : null,
         markKind: world.markKind,
+        retrograde: world.retrograde === null || world.retrograde === undefined ? null : clonePlain(world.retrograde),
+        voidEntrances: clonePlain(world.voidEntrances ?? []),
+        actionHistory: clonePlain(world.actionHistory ?? []),
         nextModifierId: world.nextModifierId,
         modifiers,
         pieces: world.pieces.map(pieceToData),
@@ -269,7 +278,16 @@ export function worldFromData(data: WorldData): World {
         data.lastTickedRound === null || data.lastTickedRound === undefined
             ? -Infinity
             : data.lastTickedRound;
-    next.markKind = data.markKind === "life" || data.markKind === "death" ? data.markKind : null;
+    next.markKind =
+        data.markKind === "life" ||
+        data.markKind === "death" ||
+        data.markKind === "time" ||
+        data.markKind === "space"
+            ? data.markKind
+            : null;
+    next.retrograde = data.retrograde === undefined || data.retrograde === null ? null : clonePlain(data.retrograde);
+    next.voidEntrances = clonePlain(data.voidEntrances ?? []);
+    next.actionHistory = clonePlain(data.actionHistory ?? []);
     next.modifiers = modifiers;
     next.nextModifierId = data.nextModifierId;
     next.pieces = pieces;

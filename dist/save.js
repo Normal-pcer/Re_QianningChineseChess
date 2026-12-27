@@ -18,6 +18,12 @@ import { resetGeneratorFromWorld } from "./random.js";
 const saves = [];
 /** saves[0] 所对应的回合号：正常开局是 0，读档后从存档所在回合重新累积。 */
 let baseRound = 0;
+/**
+ * 严格快照悔棋模式（「逆时之人」回溯后启用）：
+ * 每个可行动半回合在回合规则结算完后、玩家操作前记录一份 rulesApplied=true 快照，
+ * 下标严格与 round - baseRound 一一对应，悔棋不再重跑回合规则。
+ */
+let strictPostRuleSaves = false;
 function deepFreeze(value) {
     if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
         Object.freeze(value);
@@ -32,12 +38,46 @@ function deepFreeze(value) {
 export function clearSaves() {
     saves.length = 0;
     baseRound = 0;
+    strictPostRuleSaves = false;
 }
 /**
  * 保存当前的游戏局面（回合开始前的快照，供悔棋栈使用）。
  */
 export function saveCurrent() {
-    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: false });
+    if (strictPostRuleSaves)
+        return; // 严格模式由 commitTurnStartSnapshot 在回合规则后统一入栈
+    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: false, inRetrograde: !!world.retrograde });
+}
+export function isStrictSavesMode() {
+    return strictPostRuleSaves;
+}
+/** 严格模式专用：回合规则结算完毕后记录当前可行动轮次的精确快照。 */
+export function commitTurnStartSnapshot() {
+    if (!strictPostRuleSaves)
+        return;
+    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: true, inRetrograde: !!world.retrograde });
+}
+/** 逆时回溯后重建悔棋栈基线（从当前轮开始，旧时间线的快照不再可用）。 */
+export function rebaseStrictSavesAtCurrentTurn() {
+    saves.length = 0;
+    strictPostRuleSaves = true;
+    baseRound = world.round;
+    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: true, inRetrograde: !!world.retrograde });
+}
+export function isRecallButtonDisabled() {
+    return !!world.retrograde;
+}
+export function getRecallBlockMessage() {
+    if (world.retrograde)
+        return "无法重新回到追忆之中……";
+    if (strictPostRuleSaves) {
+        const targetRound = world.round - 1;
+        const idx = targetRound - baseRound;
+        if (idx >= 0 && idx < saves.length && saves[idx].inRetrograde) {
+            return "无法重新回到追忆之中……";
+        }
+    }
+    return null;
 }
 /** 用一份快照整体替换当前世界，然后做运行时收尾与整体重绘（不结算回合规则）。 */
 function installWorld(snapshot) {
@@ -72,10 +112,21 @@ function restoreEntry(entry, targetRound) {
  * 回退一次操作
  */
 export function recall() {
+    if (getRecallBlockMessage() !== null)
+        return false;
     if (saves.length === 0)
-        return;
+        return false;
     if (world.round <= baseRound)
-        return;
+        return false;
+    if (strictPostRuleSaves) {
+        const targetRound = world.round - 1;
+        const idx = targetRound - baseRound;
+        if (idx < 0 || idx >= saves.length)
+            return false;
+        saves.length = idx + 1;
+        restoreEntry(saves[idx], targetRound);
+        return true;
+    }
     // 弹出当前回合开始时的局面，拿出上一个回合开始时的局面。
     saves.pop();
     if (saves.length === 0)
@@ -84,12 +135,15 @@ export function recall() {
     const targetRound = world.round - 1;
     // 不修改存档对象本身：只把目标回合号随本次还原传入。
     restoreEntry(entry, targetRound);
+    return true;
 }
 /**
  * 调试模式：直接回到某一回合开始时（利用悔棋存档栈逐级回退）。
  * 目标回合的快照必须还在栈里；成功时更晚的快照会一并丢弃。
  */
 export function restoreRound(targetRound) {
+    if (world.retrograde)
+        return false;
     if (!Number.isInteger(targetRound) || targetRound < 0)
         return false;
     if (targetRound >= world.round)
@@ -115,6 +169,10 @@ export function storeSave() {
     }
 }
 export function loadSave() {
+    if (world.retrograde) {
+        console.warn("追忆期间无法读档");
+        return;
+    }
     const str = localStorage.getItem("save");
     if (str === null)
         return;
@@ -147,6 +205,6 @@ export function loadSave() {
     // 避免悔棋跳到读档前的时间线（或在新开的一局里退回到开局局面）。
     saves.length = 0;
     baseRound = world.round;
-    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: true });
+    saves.push({ data: deepFreeze(captureWorld()), rulesApplied: true, inRetrograde: !!world.retrograde });
 }
 //# sourceMappingURL=save.js.map

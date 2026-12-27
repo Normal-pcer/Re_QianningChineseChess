@@ -367,6 +367,7 @@ window.onload = () => {
     const actionBar = document.getElementById("action-bar");
     if (actionBar !== null) {
         actionBar.onclick = () => {
+            if (isInteractionLocked()) return;
             Selection.cancelCurrentSelection();
         };
     }

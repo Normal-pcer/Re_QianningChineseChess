@@ -522,6 +522,15 @@ export function planCard(card: ActionCard, team: string): AICardPlan | null {
             );
             return gun ? plan(gun, 240) : null;
         }
+        case "rampage": {
+            const chariot = maxBy(
+                allies.filter(
+                    (piece) => piece.type === PieceType.Chariot && !hasEffect(piece, id)
+                ),
+                (piece) => piece.attackDamage.result
+            );
+            return chariot ? plan(chariot, 240) : null;
+        }
         case "streangthPotion":
             return planStrengthCard(card, allies, 0.15, 3);
         case "strengthPotionEnhanced":

@@ -18,12 +18,15 @@
  */
 import { ActionCard, registerActionCardType } from "./actionCard.js";
 import { returnCardById } from "./cardLooting.js";
+import { castCardToTarget, hideCardShowcase, screenPointOfPiece, } from "./cardShowcase.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
 import { registerDamageAppliedHook } from "./damageEvents.js";
 import { registerLevelDescriptionFactory, registerTickActionFactory, StatusEffect, TickActionStrategy, } from "./effect.js";
+import { showHealLink, showHealNumber } from "./healVisuals.js";
 import { Piece, PieceType, pieces } from "./piece.js";
 import { Position } from "./position.js";
+import { recordTrajectoryAction } from "./ruleHooks.js";
 import { getCurrentSelection, ItemType, SelectionManager, setCurrentSelection, SingleSelection, } from "./selection.js";
 import { DEVOUR_CARD_ID } from "./specialCardIds.js";
 import { world } from "./world.js";
@@ -155,8 +158,11 @@ export class BlightTickAction extends TickActionStrategy {
         const amount = blightDamageRatio(level) * target.maxHealth.result;
         const damage = new Damage(DamageType.Magic, amount, null, target);
         const damageNumber = damage.realAmount;
+        // 若凋零伤害击杀目标，destroyed() 会把 position 移到棋盘外 (-10,-10)，提前记下失血位置。
+        const victimX = target.position.screenX;
+        const victimY = target.position.screenY;
         damage.apply();
-        healDevourersOnBlightDamage(target, damageNumber);
+        healDevourersOnBlightDamage(target, damageNumber, victimX, victimY);
     }
     serializeData() {
         return { kind: "BlightTickAction" };
@@ -167,7 +173,7 @@ registerTickActionFactory("BlightTickAction", () => new BlightTickAction());
  * 敌方棋子因凋零扣血时，所有敌方阵营中持有「噬生」I 的棋子各自回血。
  * 按伤害数字（含溢出）的 50%，最终血量不超过自身上限的 50%。
  */
-function healDevourersOnBlightDamage(victim, damageNumber) {
+function healDevourersOnBlightDamage(victim, damageNumber, victimX, victimY) {
     if (damageNumber <= 0)
         return;
     const healed = damageNumber * 0.5;
@@ -180,7 +186,13 @@ function healDevourersOnBlightDamage(victim, damageNumber) {
         const cap = holder.maxHealth.result * 0.5;
         if (holder.health >= cap)
             continue;
+        const before = holder.health;
         holder.health = Math.min(cap, holder.health + healed);
+        const realHeal = holder.health - before;
+        if (realHeal > 0) {
+            showHealLink(victimX, victimY, holder.position.screenX, holder.position.screenY, "drain");
+            showHealNumber(holder, realHeal);
+        }
         holder.draw();
     }
 }
@@ -255,6 +267,14 @@ export class DevourPersonCard extends ActionCard {
             "若已有「凋零」，则改为触发其被攻击规则。此后降为「噬生」I，持续 3 回合。" +
             "「噬生」I：敌方棋子受到「凋零」伤害时，所有持有者各按实际伤害的 50% 回复生命（最终不超过自身上限的 50%）。", "legendary", "devour");
     }
+    canTarget(target) {
+        return target instanceof Piece && !target.dead && target.type !== PieceType.Master;
+    }
+    applyTarget(target) {
+        if (this.canTarget(target) && target instanceof Piece) {
+            applyDevour(target, 2, null);
+        }
+    }
     onApply() {
         const currentSelection = getCurrentSelection();
         const targetSelection = new SelectionManager(new SingleSelection([], ItemType.Piece, `请选择要应用「${this.name}」的棋子`, (item) => {
@@ -264,13 +284,22 @@ export class DevourPersonCard extends ActionCard {
         }, null, false))
             .once()
             .oncancel(() => {
+            hideCardShowcase();
             returnCardById(this.id);
         })
             .replaceWithFinally(currentSelection)
             .final((results) => {
             const target = results[0]?.data;
             if (target instanceof Piece) {
-                applyDevour(target, 2, null);
+                recordTrajectoryAction({
+                    kind: "card",
+                    cardId: this.id,
+                    targetKind: "piece",
+                    targetPieceId: target.id,
+                });
+                castCardToTarget(this, screenPointOfPiece(target), () => {
+                    applyDevour(target, 2, null);
+                });
             }
         });
         setCurrentSelection(targetSelection);

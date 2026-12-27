@@ -18,8 +18,17 @@ import type { Piece } from "./piece.js";
 const DESECRATION_EFFECT_ID = "desecration";
 const DEVOUR_EFFECT_ID = "devour";
 const BLIGHT_EFFECT_ID = "blight";
+const RETROGRADE_EFFECT_ID = "retrograde";
+const CRACK_EFFECT_ID = "crack";
 
-export type GlimmerKey = "gold" | "red" | "desecration" | "devour" | "blight";
+export type GlimmerKey =
+    | "gold"
+    | "red"
+    | "desecration"
+    | "devour"
+    | "blight"
+    | "retrograde"
+    | "crack";
 
 export interface GlimmerSpec {
     /** 波浪带填充色（rgb 三元组）。 */
@@ -137,14 +146,58 @@ export const GLIMMER_SPECS: Record<GlimmerKey, GlimmerSpec> = {
         duration: 3.6,
         phase: 2.3,
     },
+    retrograde: {
+        color: "30, 110, 245",
+        lineColor: "115, 185, 255",
+        amplitude: 0.11,
+        band: 0.16,
+        radiusOffset: 0.12,
+        segments: [3, 4],
+        segmentAngle: Math.PI / 4,
+        speed: 0.5,
+        waveFreq: 1.25,
+        alpha: 1,
+        glow: 0.28,
+        lineWidth: 0.055,
+        duration: 3.0,
+        phase: 0.4,
+    },
+    crack: {
+        // 比普通金色（255,196,0）更深、更鲜艳的橙黄琥珀色
+        color: "228, 110, 0",
+        lineColor: "255, 158, 18",
+        amplitude: 0.11,
+        band: 0.16,
+        radiusOffset: 0.12,
+        segments: [3, 4],
+        segmentAngle: Math.PI / 4,
+        speed: 0.55,
+        waveFreq: 1.3,
+        alpha: 1,
+        glow: 0.3,
+        lineWidth: 0.058,
+        duration: 2.8,
+        phase: 1.2,
+    },
 };
 
-/** 空间需求更大的浮光（白色的渎死 / 墨绿的噬生 / 深紫红的凋零）。 */
+/** 空间需求更大的浮光（渎死 / 噬生 / 凋零 / 逆时 / 裂空）。 */
 const COMPLEX_KEYS: ReadonlySet<GlimmerKey> = new Set<GlimmerKey>([
     "desecration",
     "devour",
     "blight",
+    "retrograde",
+    "crack",
 ]);
+
+/**
+ * 逆时蓝色波浪的「钟表式」逆时针角度偏移（弧度）：
+ * 每秒整点瞬间逆时针跳 30°（π/6），随后停顿到下一秒再跳；每 12 秒恰好一圈（-2π）。
+ */
+export function retrogradeAngleOffset(tSeconds: number): number {
+    if (!Number.isFinite(tSeconds) || tSeconds < 0) return 0;
+    return -Math.floor(tSeconds) * (Math.PI / 6);
+}
 
 /** canvas 层相对棋子外框的放大倍数，与 style.css 中 .piece-glimmer-layer 的 inset 对应。
  *  浮光全部画在棋子黑色实线边框之外，因此需要留出比棋子大近一倍的画布。 */
@@ -158,6 +211,8 @@ export function collectGlimmerKeys(piece: Piece): GlimmerKey[] {
     let hasDesecration = false;
     let hasDevour = false;
     let hasBlight = false;
+    let hasRetrograde = false;
+    let hasCrack = false;
 
     for (const effect of piece.statusEffects) {
         if (!effect.available) continue;
@@ -171,6 +226,12 @@ export function collectGlimmerKeys(piece: Piece): GlimmerKey[] {
             case BLIGHT_EFFECT_ID:
                 hasBlight = true;
                 continue;
+            case RETROGRADE_EFFECT_ID:
+                hasRetrograde = true;
+                continue;
+            case CRACK_EFFECT_ID:
+                hasCrack = true;
+                continue;
             default:
                 if (effect.isNegative()) hasNegative = true;
                 else hasPositive = true;
@@ -183,6 +244,8 @@ export function collectGlimmerKeys(piece: Piece): GlimmerKey[] {
     if (hasDesecration) keys.push("desecration");
     if (hasDevour) keys.push("devour");
     if (hasBlight) keys.push("blight");
+    if (hasRetrograde) keys.push("retrograde");
+    if (hasCrack) keys.push("crack");
     return keys;
 }
 
@@ -329,14 +392,15 @@ function drawWaveSegment(
     spec: GlimmerSpec,
     radius: number,
     cx: number,
-    cy: number
+    cy: number,
+    angleOffset = 0
 ) {
     const sAng = clamp(scale, 0.45, 1.35);
     const sAmp = Math.min(scale, 1.4);
 
     const half = (spec.segmentAngle / 2) * (0.75 + 0.25 * sAng);
-    const a0 = seg.pos - half;
-    const a1 = seg.pos + half;
+    const a0 = seg.pos + angleOffset - half;
+    const a1 = seg.pos + angleOffset + half;
     const steps = 28;
     const amp = seg.amp * spec.amplitude * radius * sAmp;
     const band = spec.band * radius * (0.5 + 0.5 * sAmp);
@@ -458,11 +522,12 @@ function drawLayer(state: LayerState, dt: number) {
 
     for (const channel of state.channels) {
         updateChannel(channel, dt, t + channel.spec.phase);
+        const angleOffset = channel.key === "retrograde" ? retrogradeAngleOffset(state.clock) : 0;
         for (const seg of channel.segments) {
             const alpha = segmentAlpha(seg);
             if (alpha <= 0.002) continue;
             const scale = segmentScale(seg, t + channel.spec.phase);
-            drawWaveSegment(ctx, seg, t, alpha, scale, channel.spec, radius, cx, cy);
+            drawWaveSegment(ctx, seg, t, alpha, scale, channel.spec, radius, cx, cy, angleOffset);
         }
     }
 }

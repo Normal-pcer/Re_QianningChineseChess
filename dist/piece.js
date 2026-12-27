@@ -4,7 +4,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
-import { Position } from "./position.js";
+import { isHalfIntegerValue, Position } from "./position.js";
+import { runAfterPieceMoveHooks, runExtraAttackTargets, runExtraMoveDestinations, } from "./ruleHooks.js";
 import { onPieceClick } from "./selection.js";
 import { emitGameOver } from "./turnEvents.js";
 import { defaultPieceConfigs } from "./defaultPieceConfig.js";
@@ -26,7 +27,7 @@ import { renderBlightField } from "./blightField.js";
  * 伤害浮动范围。伤害浮动在暴击之后结算，会影响Damage对象的amount属性。
  * 0.02表示伤害浮动会造成原始伤害的98%到102%。
  */
-const damageFloatLimit = 0.02;
+export const damageFloatLimit = 0.02;
 export { pieces };
 export function modifyPieces(newList) {
     setPiecesList(newList);
@@ -363,9 +364,27 @@ class Piece {
      * @returns 是否移动成功。失败的原因可能为目标位置已经有棋子。
      */
     move(targetPosition) {
-        if (targetPosition.integerGrid().owner !== null)
+        if (this.dead)
             return false;
-        this.position = targetPosition.integerGrid();
+        let target;
+        if (isHalfIntegerValue(targetPosition.x) && isHalfIntegerValue(targetPosition.y)) {
+            if (targetPosition.x < 0.5 ||
+                targetPosition.x > 7.5 ||
+                targetPosition.y < 0.5 ||
+                targetPosition.y > 8.5) {
+                return false;
+            }
+            target = new Position(targetPosition.x, targetPosition.y, true);
+        }
+        else {
+            target = targetPosition.integerGrid();
+            if (target.x < 0 || target.x > 8 || target.y < 0 || target.y > 9)
+                return false;
+        }
+        if (target.owner !== null)
+            return false;
+        this.position = target;
+        runAfterPieceMoveHooks(this);
         this.draw();
         return true;
     }
@@ -515,14 +534,40 @@ class Piece {
      * 将会获取棋子的「移动行为」回调参数并调用，并返回其返回值。
      */
     get destinations() {
-        return this.movingDestinationsCallbackProvider.result.getPosition(this);
+        const base = this.movingDestinationsCallbackProvider.result.getPosition(this);
+        const extra = runExtraMoveDestinations(this);
+        if (extra.length === 0)
+            return base.map((pos) => new Position(pos.x, pos.y, true));
+        const seen = new Set();
+        const out = [];
+        for (const pos of [...base, ...extra]) {
+            const key = `${pos.x},${pos.y}`;
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            out.push(new Position(pos.x, pos.y, true));
+        }
+        return out;
     }
     /**
      * 获取棋子可能的攻击目标位置。
      * 将会获取棋子的「攻击行为」回调参数并调用，并返回其返回值。
      */
     get attackTargets() {
-        return this.attackingTargetsCallback.result.getPosition(this);
+        const base = this.attackingTargetsCallback.result.getPosition(this);
+        const extra = runExtraAttackTargets(this);
+        if (extra.length === 0)
+            return base.map((pos) => new Position(pos.x, pos.y, true));
+        const seen = new Set();
+        const out = [];
+        for (const pos of [...base, ...extra]) {
+            const key = `${pos.x},${pos.y}`;
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            out.push(new Position(pos.x, pos.y, true));
+        }
+        return out;
     }
 }
 /**

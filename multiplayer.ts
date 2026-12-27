@@ -4,9 +4,11 @@ import { getPlayerFromTeam, Team } from "./team.js";
 import { clearSelectedCard } from "./player.js";
 import { getCurrentTeam } from "./round.js";
 import { lootCard } from "./cardLooting.js";
-import { loadSave, recall, storeSave } from "./save.js";
+import { getRecallBlockMessage, isRecallButtonDisabled, loadSave, recall, storeSave } from "./save.js";
 import { initGameModules, registerResizeHandler, setupGame } from "./gameSetup.js";
-import { onGameOver } from "./turnEvents.js";
+import { isGameOver, onGameOver, onTurnChange } from "./turnEvents.js";
+import { isScriptedInputBlocked } from "./ruleHooks.js";
+import { showTransientNotice } from "./uiNotice.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
 import { isInteractionLocked } from "./interactionLock.js";
@@ -82,21 +84,43 @@ window.onload = () => {
             }
         };
 
-    // 注册按钮的点击事件（演出 / 教程期间不接受操作）
+    const refreshRecallButton = () => {
+        const btn = document.getElementById("recall-button") as HTMLElement | null;
+        if (!btn) return;
+        if (isRecallButtonDisabled()) btn.classList.add("disabled");
+        else btn.classList.remove("disabled");
+    };
+    refreshRecallButton();
+    onTurnChange(() => refreshRecallButton());
+
+    const humanInputBlocked = () => isInteractionLocked() || isScriptedInputBlocked() || isGameOver();
+
+    // 注册按钮的点击事件（演出 / 教程 / 追忆重演期间不接受操作）
     (document.getElementById("loot-card-button") as HTMLElement).onclick = () => {
-        if (isInteractionLocked()) return;
+        if (humanInputBlocked()) return;
         lootCard();
         getPlayerFromTeam(getCurrentTeam()).showActionCards();
+        refreshRecallButton();
     };
     (document.getElementById("recall-button") as HTMLElement).onclick = () => {
-        if (isInteractionLocked()) return;
+        if (humanInputBlocked()) return;
+        if (isRecallButtonDisabled()) {
+            refreshRecallButton();
+            return;
+        }
+        const blockMessage = getRecallBlockMessage();
+        if (blockMessage !== null) {
+            showTransientNotice(blockMessage);
+            return;
+        }
         recall();
         // 悔棋之后局面整体换掉，选择器要回到「选棋子」的起点，否则会拿旧数据走子。
         Selection.resetMainSelection();
+        refreshRecallButton();
         console.log("recall");
     };
     (document.getElementById("store-button") as HTMLElement).onclick = () => {
-        if (isInteractionLocked()) return;
+        if (humanInputBlocked()) return;
         storeSave();
         (document.getElementById("store-button") as HTMLElement).style.color = "gray";
         setTimeout(() => {
@@ -104,7 +128,11 @@ window.onload = () => {
         }, 1000);
     };
     (document.getElementById("load-button") as HTMLElement).onclick = () => {
-        if (isInteractionLocked()) return;
+        if (humanInputBlocked()) return;
+        if (isRecallButtonDisabled()) {
+            showTransientNotice("无法重新回到追忆之中……");
+            return;
+        }
         loadSave();
         (document.getElementById("load-button") as HTMLElement).style.color = "gray";
         setTimeout(() => {
@@ -112,6 +140,7 @@ window.onload = () => {
         }, 1000);
     };
     (document.getElementById("action-bar") as HTMLElement).onclick = (event) => {
+        if (humanInputBlocked()) return;
         Selection.cancelCurrentSelection();
         clearSelectedCard(); // 取消选择时一并收起卡牌的完整描述
     };
