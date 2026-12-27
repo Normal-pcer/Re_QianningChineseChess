@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-27T11:58:46Z",
+  "generatedAt": "2026-12-27T12:53:21Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.27.1958",
+  "latest": "v2026.12.27.2053",
   "payloads": [
+    {
+      "version": "v2026.12.27.2053",
+      "file": "payload-v2026.12.27.2053.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.2053.zip",
+      "bytes": 238334,
+      "sha256": "9e49bea313b7ba1091e7f12e2bec8c11fa1176f07d71eebcbbf41d8719db3760",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.27.1958",
       "file": "payload-v2026.12.27.1958.zip",
@@ -20,16 +28,8 @@
       "bytes": 182913,
       "sha256": "24c297a758c104f9df9dac5cbcf1f8a0261820f90cedbe51ed51dedfa632cd99",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.19.2230",
-      "file": "payload-v2026.12.19.2230.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.19.2230.zip",
-      "bytes": 172754,
-      "sha256": "d7b20d4a3a2dc5d1b334fd2dd6594ad3ba5b82d83d7cb6e6988515f6543e5241",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "四印记轮回与「逆时之人 / 裂空之人」：生/死之印发卡成为新常规（发渎死/噬生之人），实验模式新增时之印（沙漏蓝图标→逆时之人）与空之印（立方体图标→裂空之人）。逆时回溯 6 轮进入追忆、自由方改命与非自由方轨迹重演；裂空开启半格空间入口、裂空 III→I 攻击计数与换位；附带回血连线飘字、生死契约与卡面新特效。人机对战标注已弃用。",
+  "notes": "新增独立的「低性能模式」开关：主页复选框与对局内快捷按钮，可随时实时切换；关闭棋子浮光、粒子/连线特效、卡牌流光与结算演出，简化阴影和滤镜以提升流畅度，规则与数值完全不变。同时移除主页两处开关说明文字。",
   "minShell": "0.1.0"
 }
