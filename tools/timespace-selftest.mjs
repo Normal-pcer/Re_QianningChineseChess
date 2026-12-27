@@ -510,10 +510,33 @@ out("=== 6a-0. 通过手牌 UI 真实点击打出「逆时之人」：回溯后�
     const cardLiElements = listUl.children;
     const targetLi = cardLiElements[cardLiElements.length - 1];
     const genBefore = world.generation;
-    targetLi.click(); // 第一次点击：选中
-    targetLi.click(); // 第二次点击：使用
+    targetLi.click(); // 第一次点击：选中并放大卡牌
+    const rightColumn = document.getElementById("right-column");
+    check(world.generation === genBefore && !retro.isRetrogradeActive(), "仅点击逆时之人不会立即施放（防误用）");
+    check(
+        rightColumn.querySelector(".card-showcase") !== null &&
+            rightColumn.querySelector(".card-confirm-hint")?.textContent === "点击棋盘任意处使用「逆时之人」",
+        "逆时之人先展示放大卡牌与棋盘确认提示"
+    );
+    targetLi.click(); // 再次点击手牌：仍不施放
+    check(world.generation === genBefore && !retro.isRetrogradeActive(), "重复点击手牌不会误放逆时之人");
+    // 点击悬浮卡外的灰色背景 = 取消放大，不消耗卡牌
+    const showcaseRoot = rightColumn.querySelector(".card-showcase");
+    for (const fn of showcaseRoot._listeners.click || []) {
+        fn({ target: showcaseRoot, currentTarget: showcaseRoot });
+    }
+    check(
+        world.generation === genBefore &&
+            !retro.isRetrogradeActive() &&
+            rpPlayerBefore.actionCards.includes(rp) &&
+            rightColumn.querySelector(".card-showcase") === null,
+        "点击灰色背景取消放大，不消耗逆时之人"
+    );
+    targetLi.click(); // 重新点击：放大卡牌，等待棋盘确认
+    check(rightColumn.querySelector(".card-confirm-hint") !== null, "重新选中后再次展示棋盘确认提示");
+    selection.onGameboardClick(new Position(4, 5, true)); // 点击棋盘任意处：确认使用
 
-    check(world.generation !== genBefore && roundModule.round === 6 && retro.isRetrogradeActive(), "UI 双击逆时之人成功触发回溯并进入追忆");
+    check(world.generation !== genBefore && roundModule.round === 6 && retro.isRetrogradeActive(), "点击棋盘任意处成功触发回溯并进入追忆");
     check(retro.findRetrogradeEffect(redM) !== null, "UI 打出逆时之人后己方将帅获得逆时");
     const rpPlayerAfter = getPlayerFromTeam(Team.Red);
     check(rpPlayerAfter !== rpPlayerBefore, "回溯后 world.players 已替换为新 Player 实例");

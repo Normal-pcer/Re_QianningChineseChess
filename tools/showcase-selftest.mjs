@@ -312,6 +312,26 @@ check(
                 "灰烬中如果留下了最初的心，那他就达成了///的真实。",
     "「渎死之人」故事逐字匹配（含更新后的第三、四句与 ///）"
 );
+const retrogradeStory = getCardStory("retrogradePerson");
+check(
+    !retrogradeStory.isPlaceholder &&
+        retrogradeStory.text ===
+            "「时间」，从来不讲道理。\n" +
+                "时间流转，如同贪婪的盗贼，剥夺着世间之人的希望。\n" +
+                "逆转时间，才能摆脱「命运」的桎梏，夺回本该属于我们的希望……\n" +
+                "告诉他——风向，是由人们决定的。",
+    "「逆时之人」故事逐字匹配"
+);
+const crackStory = getCardStory("crackPerson");
+check(
+    !crackStory.isPlaceholder &&
+        crackStory.text ===
+            "海中的游鱼离不开水的浸泡，地上的走兽永远被重力束缚。\n" +
+                "人们总以为世界是自由的，却无法决定自己的下一步。\n" +
+                "暴虐的神明，让本应联通的世界，成为一条条经纬。\n" +
+                "揭开表象，那深不可测的裂隙，是世界的真貌。",
+    "「裂空之人」故事逐字匹配"
+);
 check(
     getCardStory("superLaughing").text === "「此为赐福。你手脚应受禁锢，不得作恶。」",
     "「忍俊不禁」故事逐字匹配"
@@ -397,8 +417,8 @@ for (const id of ["instantHealthPotion"]) {
     );
 }
 check(
-    listCardStoryIds().length === 16,
-    "正式故事覆盖 16 张卡牌（13 篇独立故事 + 3 张共用原始故事的药水变体）"
+    listCardStoryIds().length === 18,
+    "正式故事覆盖 18 张卡牌（15 篇独立故事 + 3 张共用原始故事的药水变体）"
 );
 
 /* 2. 悬浮大卡 */

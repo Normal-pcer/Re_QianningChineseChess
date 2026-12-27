@@ -138,7 +138,8 @@ export type TrajectoryActionRecord =
     | { kind: "move"; pieceId: string; x: number; y: number }
     | { kind: "attack"; pieceId: string; targetPieceId: string; targetX: number; targetY: number }
     | { kind: "swap"; pieceId: string; targetPieceId: string }
-    | { kind: "draw" };
+    | { kind: "draw" }
+    | { kind: "reconstruct"; sacrificedCardId: string; chosenCardId: string };
 
 let trajectoryRecorder: ((rec: TrajectoryActionRecord) => void) | null = null;
 const cardUseBanHooks: Array<(cardId: string) => boolean> = [];

@@ -74,6 +74,41 @@ interface DustParticle {
 let showcase: ShowcaseState | null = null;
 let activeCast: CastState | null = null;
 
+/** 点击「点击此处重构」时的回调（由 reconstruct.ts 注册，避免 cardShowcase ↔ reconstruct 循环依赖）。 */
+let reconstructHandler: ((card: ActionCard) => void) | null = null;
+
+export function setCardReconstructHandler(handler: ((card: ActionCard) => void) | null) {
+    reconstructHandler = handler;
+}
+
+export interface ShowCardShowcaseOptions {
+    /** 是否在悬浮大卡下方显示「重构」入口（追忆自动重演等脚本展示传 false）。默认 true。 */
+    allowReconstruct?: boolean;
+    /** 悬浮大卡下方的非按钮提示（如「点击棋盘任意处使用「逆时之人」」）。 */
+    confirmHint?: string;
+}
+
+/** 「点击棋盘任意处确认使用」回调：由选目标入口在棋盘/棋子点击时消费。 */
+let boardConfirmHandler: (() => void) | null = null;
+
+/** 为当前悬浮大卡设置棋盘确认回调；传 null 清除。 */
+export function setShowcaseBoardConfirmHandler(handler: (() => void) | null): void {
+    boardConfirmHandler = handler;
+}
+
+/**
+ * 若当前悬浮大卡正在等待「点击棋盘任意处确认使用」，则收起悬浮卡并执行确认回调。
+ * 返回 true 表示该次棋盘/棋子点击已被消费，不再走正常的选子 / 落子逻辑。
+ */
+export function consumeShowcaseBoardConfirm(): boolean {
+    if (boardConfirmHandler === null || activeCast !== null) return false;
+    const handler = boardConfirmHandler;
+    boardConfirmHandler = null;
+    hideCardShowcase();
+    handler();
+    return true;
+}
+
 /* ------------------------------ 小工具 ------------------------------ */
 
 function createElement(tag: string, className: string, text?: string): HTMLElement {
@@ -149,7 +184,7 @@ function appendStoryText(container: HTMLElement, text: string): void {
     });
 }
 
-function buildShowcaseCard(card: ActionCard): HTMLElement {
+export function buildShowcaseCard(card: ActionCard): HTMLElement {
     const frameClasses = ["action-card-frame", "card-showcase-card"];
     if (card.rarity === "legendary") {
         frameClasses.push("legendary", `legendary-${card.theme}`);
@@ -176,6 +211,7 @@ function buildShowcaseCard(card: ActionCard): HTMLElement {
 }
 
 function clearShowcaseDom(): void {
+    boardConfirmHandler = null;
     const current = showcase;
     if (current === null) return;
     showcase = null;
@@ -192,7 +228,11 @@ function clearShowcaseDom(): void {
  * @param onBackdropClick 点击卡牌外的灰色背景时调用（用于取消选目标、退回卡牌）；
  *                        不传时只收起悬浮卡。
  */
-export function showCardShowcase(card: ActionCard, onBackdropClick?: () => void): void {
+export function showCardShowcase(
+    card: ActionCard,
+    onBackdropClick?: () => void,
+    options: ShowCardShowcaseOptions = {}
+): void {
     if (typeof document === "undefined" || typeof window === "undefined") return;
     if (showcase !== null && showcase.card === card) return;
     hideCardShowcase();
@@ -204,6 +244,25 @@ export function showCardShowcase(card: ActionCard, onBackdropClick?: () => void)
     const root = createElement("div", "card-showcase");
     const cardElement = buildShowcaseCard(card);
     root.appendChild(cardElement);
+    if (options.allowReconstruct !== false && reconstructHandler !== null) {
+        const entry = createElement("button", "card-reconstruct-entry", "点击此处重构");
+        if (typeof entry.setAttribute === "function") {
+            entry.setAttribute("type", "button");
+            entry.setAttribute(
+                "title",
+                "牺牲这张卡，重新随机抽取三种不同卡牌并任选其一（必须选择，选完结束本回合）"
+            );
+        }
+        entry.addEventListener("click", (event: Event) => {
+            event.stopPropagation?.();
+            if (showcase === null || activeCast !== null) return;
+            reconstructHandler?.(card);
+        });
+        root.appendChild(entry);
+    }
+    if (options.confirmHint !== undefined && options.confirmHint.length > 0) {
+        root.appendChild(createElement("div", "card-confirm-hint", options.confirmHint));
+    }
     host.appendChild(root);
     host.classList.add("card-showcase-open");
 
@@ -286,7 +345,7 @@ export function screenPointOfGrid(position: Position): ScreenPoint | null {
 
 /* ------------------------------ 施放动画 ------------------------------ */
 
-function paletteFor(card: ActionCard): string[] {
+export function paletteFor(card: ActionCard): string[] {
     if (card.rarity === "legendary") {
         if (card.theme === "retrograde") {
             return ["#1d4ed8", "#38bdf8", "#7dd3fc", "#dbeafe", "#93c5fd"];

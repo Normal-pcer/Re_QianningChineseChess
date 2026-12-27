@@ -1,3 +1,4 @@
+import { consumeShowcaseBoardConfirm } from "./cardShowcase.js";
 import { Position } from "./position.js";
 import { Piece, pieces } from "./piece.js";
 import { getCurrentTeam, nextRound } from "./round.js";
@@ -277,6 +278,29 @@ export class SelectionManager {
         descriptionPanel.refresh();
     }
 
+    /**
+     * 静默终止选择：不调用 afterSelection，也不调用 oncancelCallback（因此不会退回/返还卡牌）。
+     * 用于「重构」牺牲正在选目标的卡牌：手牌早已在点击第二次时移除，必须保持移除状态且不触发退卡。
+     */
+    stopSilently() {
+        let action_bar = document.querySelector("#action-bar");
+        if (action_bar instanceof HTMLElement) action_bar.style.display = "none";
+        let action_bar_span = document.querySelector("#action-bar span");
+        if (action_bar_span instanceof HTMLElement) action_bar_span.innerText = "";
+
+        this.reset();
+        currentSelection = null;
+        pieces.forEach((p) => (p.selected = false));
+
+        if (this._replaceWithFinally != null) {
+            this._replaceWithFinally.reset();
+            setCurrentSelection(this._replaceWithFinally);
+        } else {
+            setCurrentSelection(mainSelection);
+        }
+        descriptionPanel.refresh();
+    }
+
     setTemp(temp = true) {
         this.temp = temp;
         return this;
@@ -394,6 +418,8 @@ export function setGameboardClickListener(listener: (pos: Position) => boolean) 
 export function onPieceClick(piece: Piece) {
     // 演出（生之印的赋予 / 结算）与教程弹窗、追忆自动重演期间不接受操作。
     if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver()) return false;
+    // 悬浮大卡等待「点击棋盘任意处确认使用」时，先消费这次点击，不走正常选子。
+    if (consumeShowcaseBoardConfirm()) return true;
     if (debugClickHandler?.onPieceClick?.(piece)) return true;
     if (PieceClickListener != null) {
         return PieceClickListener(piece);
@@ -403,6 +429,7 @@ export function onPieceClick(piece: Piece) {
 
 export function onGameboardClick(pos: Position) {
     if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver()) return false;
+    if (consumeShowcaseBoardConfirm()) return true;
     if (debugClickHandler?.onGameboardClick?.(pos)) return true;
     if (GameboardClickListener != null) {
         return GameboardClickListener(pos);
@@ -424,6 +451,12 @@ export function cancelCurrentSelection(continueMainSelection = true) {
     if (continueMainSelection) {
         setCurrentSelection(mainSelection);
     }
+}
+
+/** 静默取消当前选择（不触发退卡等 oncancel 回调），回到主选择器。 */
+export function cancelCurrentSelectionSilently() {
+    currentSelection?.stopSilently();
+    setCurrentSelection(mainSelection);
 }
 
 const cleanMainSelection = () => {

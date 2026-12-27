@@ -147,6 +147,8 @@ window.onload = () => {
         setRound(38);
     };
     document.addEventListener("keydown", (event) => {
+        if (isInteractionLocked())
+            return;
         if (event.altKey && event.key === "k") {
             ActivatedDebug();
         }

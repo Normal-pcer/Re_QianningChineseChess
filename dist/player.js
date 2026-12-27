@@ -1,7 +1,9 @@
-import { cancelCardShowcaseEffects, hideCardShowcase, showCardShowcase, } from "./cardShowcase.js";
+import { cancelCardShowcaseEffects, hideCardShowcase, setShowcaseBoardConfirmHandler, showCardShowcase, } from "./cardShowcase.js";
 import { descriptionPanel } from "./descriptionPanel.js";
 import { isInteractionLocked } from "./interactionLock.js";
 import { isCardUseBanned, isScriptedInputBlocked } from "./ruleHooks.js";
+import { RETROGRADE_CARD_ID } from "./specialCardIds.js";
+import { showTransientNotice } from "./uiNotice.js";
 import { isGameOver } from "./turnEvents.js";
 import { applyRandomCrackHoles } from "./cardVisuals.js";
 import { cancelCurrentSelection, getCurrentSelection, mainSelection } from "./selection.js";
@@ -84,6 +86,11 @@ export class Player {
                 if (isInteractionLocked() || isScriptedInputBlocked() || isGameOver())
                     return;
                 if (selectedCardElement === targetLiElement) {
+                    // 「逆时之人」无选子环节，但防误用：必须放大后点击棋盘任意处才会施放。
+                    if (card.id === RETROGRADE_CARD_ID && usable && !isCardUseBanned(card.id)) {
+                        showTransientNotice("请点击棋盘任意处使用「逆时之人」");
+                        return;
+                    }
                     if (usable && !isCardUseBanned(card.id)) {
                         const generationBefore = world.generation;
                         card.apply();
@@ -117,7 +124,7 @@ export class Player {
                 targetLiElement.setAttribute("selected", "true");
                 selectedCardElement = targetLiElement;
                 const fullDescription = getFullDescription(card);
-                if (fullDescription !== null) {
+                if (fullDescription !== null && card.id !== RETROGRADE_CARD_ID) {
                     descriptionPanel.open(card.name, fullDescription, {
                         tag: "action-card",
                         source: card,
@@ -125,6 +132,31 @@ export class Player {
                         anchor: targetLiElement,
                         isValid: () => targetLiElement.isConnected &&
                             targetLiElement.getAttribute("selected") === "true",
+                    });
+                }
+                // 「逆时之人」没有选子环节，仍先放大卡牌展示效果与故事，
+                // 再等玩家点击棋盘任意处确认使用，避免误用。
+                if (card.id === RETROGRADE_CARD_ID && usable && !isCardUseBanned(card.id)) {
+                    showCardShowcase(card, () => {
+                        // 点击悬浮卡外的灰色背景 = 取消，不消耗卡牌。
+                        clearSelectedCard();
+                    }, {
+                        allowReconstruct: false,
+                        confirmHint: "点击棋盘任意处使用「逆时之人」",
+                    });
+                    setShowcaseBoardConfirmHandler(() => {
+                        const generationBefore = world.generation;
+                        card.apply();
+                        if (world.generation !== generationBefore) {
+                            // 回溯替换了整个世界，旧 Player 实例不能覆盖新世界手牌。
+                            clearSelectedCard();
+                            return;
+                        }
+                        const index = this.actionCards.indexOf(card);
+                        if (index >= 0)
+                            this.actionCards.splice(index, 1);
+                        clearSelectedCard();
+                        this.showActionCards();
                     });
                 }
             });

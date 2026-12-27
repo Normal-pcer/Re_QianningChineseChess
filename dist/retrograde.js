@@ -30,7 +30,7 @@
  * - 将/帅死亡无论什么时候都直接判定游戏结束（piece.destroyed 原有 emitGameOver 逻辑），
  *   游戏结束后不再进行任何操作，重演立即中止。
  */
-import { ActionCard, registerActionCardType } from "./actionCard.js";
+import { ActionCard, createActionCard, registerActionCardType } from "./actionCard.js";
 import { lootCard } from "./cardLooting.js";
 import { castCardToTarget, hideCardShowcase, screenPointOfGrid, screenPointOfPiece, showCardShowcase, } from "./cardShowcase.js";
 import { StatusEffect } from "./effect.js";
@@ -307,7 +307,7 @@ async function replayCardAction(act) {
         try {
             showCardShowcase(card, () => {
                 // 自动重演期间点击背景不取消出牌
-            });
+            }, { allowReconstruct: false });
             castCardToTarget(card, point, () => {
                 try {
                     card.applyTarget(target);
@@ -352,6 +352,20 @@ async function runScriptedHalfTurn(slot, startingRound) {
                     break;
                 }
                 lootCard(); // 正常抽卡，内部会推进一次回合（nextRound）
+                turnAdvanced = world.round !== startingRound;
+                break;
+            }
+            if (act.kind === "reconstruct") {
+                const player = getPlayerFromTeam(getCurrentTeam());
+                const idx = player.actionCards.findIndex((c) => c.id === act.sacrificedCardId);
+                if (idx < 0) {
+                    // 手牌里已没有本该牺牲的卡牌：与「卡不存在则忽略」一致，跳过该动作继续后续动作。
+                    continue;
+                }
+                player.actionCards.splice(idx, 1);
+                player.actionCards.push(createActionCard(act.chosenCardId));
+                player.showActionCards();
+                nextRound();
                 turnAdvanced = world.round !== startingRound;
                 break;
             }

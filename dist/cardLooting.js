@@ -66,4 +66,29 @@ export function returnCardById(cardId) {
 export function listCardPoolIds() {
     return pool.map((item) => item.id);
 }
+/**
+ * 按卡池权重不重复地随机抽出 count 种不同卡牌 id（仅供权重 > 0 的常规卡池，不含传说奖励卡）。
+ * 使用 fixedRandom 按轮次与抽取序号派生随机数，保证同一轮内重算一致、不依赖此前随机调用次数。
+ */
+export function rollDistinctCardIds(count, salt = "reconstruct") {
+    const candidates = pool
+        .filter((item) => item.weight > 0)
+        .map((item) => ({ id: item.id, weight: item.weight }));
+    const chosen = [];
+    for (let k = 0; k < count && candidates.length > 0; k++) {
+        const weightSum = candidates.reduce((s, item) => s + item.weight, 0);
+        let r = fixedRandom(salt, round, k) * weightSum;
+        let index = candidates.length - 1;
+        for (let i = 0; i < candidates.length; i++) {
+            r -= candidates[i].weight;
+            if (r < 0) {
+                index = i;
+                break;
+            }
+        }
+        chosen.push(candidates[index].id);
+        candidates.splice(index, 1);
+    }
+    return chosen;
+}
 //# sourceMappingURL=cardLooting.js.map

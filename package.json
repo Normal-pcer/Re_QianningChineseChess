@@ -19,6 +19,7 @@
     "test:lifeDeath": "node tools/experimental-selftest.mjs",
     "test:timespace": "node tools/timespace-selftest.mjs",
     "test:lowperf": "node tools/lowperf-selftest.mjs",
+    "test:reconstruct": "node tools/reconstruct-selftest.mjs",
     "test:debug": "node tools/debug-selftest.mjs && node tools/page-smoke.mjs multiplayer --debug"
   }
 }

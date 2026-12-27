@@ -1807,8 +1807,10 @@ body {
     position: absolute;
     inset: 0;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 1.6vh;
     padding: 1vh 0;
     box-sizing: border-box;
     z-index: 30;
@@ -1816,16 +1818,185 @@ body {
     cursor: pointer;
 }
 
+/* 「重构」入口开启后：背景渐渐变黑 */
 .card-showcase::before {
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(
-        ellipse at center,
-        rgba(255, 248, 230, 0.22) 0%,
-        rgba(40, 25, 10, 0.2) 100%
-    );
+    background: rgba(12, 9, 6, 0.86);
+    opacity: 0;
+    transition: opacity 950ms ease-out;
     pointer-events: none;
+}
+
+.card-showcase.is-shown::before {
+    opacity: 1;
+}
+
+/* 悬浮大卡下方「点击此处重构」：文字慢闪烁 */
+.card-reconstruct-entry {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    padding: 0.7vh 2vh;
+    border: 1px solid rgba(245, 222, 179, 0.4);
+    border-radius: 999px;
+    background: rgba(20, 14, 8, 0.55);
+    color: #f6e7c8;
+    font-size: max(14px, 1.75vh);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    line-height: 1.4;
+    cursor: pointer;
+    user-select: none;
+    animation: reconstruct-entry-blink 2.8s ease-in-out infinite;
+}
+
+.card-reconstruct-entry:hover {
+    border-color: rgba(255, 232, 184, 0.9);
+}
+
+@keyframes reconstruct-entry-blink {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.24;
+    }
+}
+
+/* 悬浮大卡下方「点击棋盘任意处使用」提示（非按钮，仅提示确认方式） */
+.card-confirm-hint {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    padding: 0.7vh 2vh;
+    border: 1px solid rgba(147, 197, 253, 0.5);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #dbeafe;
+    font-size: max(13px, 1.6vh);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+    animation: reconstruct-entry-blink 2.8s ease-in-out infinite;
+}
+
+/* ================= 重构：粒子分三团 → 常态卡三选一 ================= */
+.reconstruct-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 8, 6, 0.96);
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+}
+
+/* 动画模式下初始背景透明，加 .is-shown 后渐变黑，原位置的大卡同时开始消散 */
+.reconstruct-overlay.reconstruct-animated {
+    background: transparent;
+}
+
+.reconstruct-overlay.reconstruct-animated::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 8, 6, 0.96);
+    opacity: 0;
+    transition: opacity 680ms ease-out;
+    pointer-events: none;
+}
+
+.reconstruct-overlay.reconstruct-animated.is-shown::before {
+    opacity: 1;
+}
+
+.reconstruct-source-card {
+    z-index: 2;
+    opacity: 1;
+}
+
+.reconstruct-particles-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.reconstruct-prompt {
+    position: relative;
+    z-index: 4;
+    margin: 0 16px 3.2vh;
+    color: #f8e7c4;
+    font-size: clamp(18px, 2.6vh, 30px);
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.reconstruct-choices {
+    position: relative;
+    z-index: 4;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 2.4vh;
+}
+
+/* 常态技能卡尺寸完全沿用 .action-card-frame，只补交互反馈 */
+.reconstruct-product-card {
+    position: relative;
+    cursor: pointer;
+    transition:
+        transform 180ms ease-out,
+        box-shadow 180ms ease-out,
+        opacity 220ms ease-out;
+    animation: reconstruct-card-emerge 320ms ease-out both;
+}
+
+.reconstruct-choices .reconstruct-product-card:nth-child(2) {
+    animation-delay: 45ms;
+}
+
+.reconstruct-choices .reconstruct-product-card:nth-child(3) {
+    animation-delay: 90ms;
+}
+
+.reconstruct-product-card:hover {
+    transform: translateY(-8px);
+}
+
+.reconstruct-product-card.is-chosen {
+    transform: translateY(-8px) scale(1.06);
+    border-color: #d99b26;
+    box-shadow: 0 0 18px rgba(240, 180, 60, 0.7);
+}
+
+.reconstruct-product-card.is-unpicked {
+    opacity: 0.2;
+    pointer-events: none;
+}
+
+@keyframes reconstruct-card-emerge {
+    from {
+        opacity: 0;
+        transform: scale(0.72) translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
 }
 
 /* 放大的悬浮卡：宽度约 2.8 倍，标题 2.5vh / 描述 1.35vh / 故事 1.25vh，高度按内容自适应 */
@@ -2039,6 +2210,13 @@ body {
 }
 .card-showcase-card.legendary-retrograde .action-card-title {
     color: #eff6ff;
+}
+.card-showcase-card.legendary-retrograde .card-story-text {
+    color: #dbeafe;
+}
+.card-showcase-card.legendary-retrograde .card-story-veil {
+    color: #93c5fd;
+    text-shadow: 0 0 0.8vh rgba(96, 165, 250, 0.75);
 }
 @keyframes retrograde-card-flash {
     0%, 100% {
@@ -2260,4 +2438,12 @@ body.low-perf .card-showcase-card.legendary-crack .action-card-title {
 body.low-perf .action-card-frame.legendary-crack .action-card-description,
 body.low-perf .card-showcase-card.legendary-crack .action-card-description {
     color: #fed7aa !important;
+}
+/* 低性能模式下重构提示保持常亮（全局规则已关掉闪烁动画），三卡也不播放浮现动画 */
+body.low-perf .card-reconstruct-entry,
+body.low-perf .card-confirm-hint {
+    opacity: 1 !important;
+}
+body.low-perf .reconstruct-product-card {
+    animation: none !important;
 }
