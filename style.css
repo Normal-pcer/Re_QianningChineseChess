@@ -1196,13 +1196,6 @@ body {
     cursor: pointer;
 }
 
-#menu .experimental-option p {
-    margin: 8px 0 0 1.9em;
-    font-size: 0.9em;
-    line-height: 1.5;
-    color: #7a5b1e;
-}
-
 /* ================= 多人对战：实验性功能名牌 ================= */
 #experimental-badge {
     margin: 8px 12px 4px;
@@ -2157,4 +2150,114 @@ body {
 .card-use-banned {
     opacity: 0.45;
     filter: grayscale(0.8);
+}
+
+/* ================= 低性能模式：牺牲画质与特效，规则与数值不变 ================= */
+#menu .low-perf-option {
+    border-color: #64748b;
+    background-color: #f1f5f9;
+    color: #334155;
+}
+#menu .low-perf-option input {
+    accent-color: #475569;
+}
+#buttons .perf-toggle {
+    font-size: 0.85em;
+    padding: 3px 8px;
+    border: 1px solid #94a3b8;
+    border-radius: 5px;
+    background: #f1f5f9;
+    color: #475569;
+    cursor: pointer;
+    user-select: none;
+}
+#buttons .perf-toggle[aria-pressed="true"] {
+    background: #334155;
+    color: #f8fafc;
+    border-color: #334155;
+}
+
+/* 全局关停动画、过渡、发光与滤镜（保留所有文字、血条、图标与交互） */
+body.low-perf *,
+body.low-perf *::before,
+body.low-perf *::after {
+    animation: none !important;
+    transition: none !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* 隐藏纯装饰图层，规则关键提示（入口区域、印记角标、状态文字、伤害数字）照常保留 */
+body.low-perf .piece-glimmer-layer,
+body.low-perf .life-mark-fx,
+body.low-perf .heal-link-canvas,
+body.low-perf .blight-field-layer,
+body.low-perf .action-card-frame.legendary::before,
+body.low-perf .action-card-frame.legendary::after,
+body.low-perf .card-showcase-card::before,
+body.low-perf .card-showcase-card::after {
+    display: none !important;
+}
+
+/* 传奇卡退化为平实纯色，保留阵营/主题辨识度 */
+body.low-perf .action-card-frame.legendary-desecration,
+body.low-perf .card-showcase-card.legendary-desecration {
+    background: #f3f4f6 !important;
+    border: 2px solid #6b7280 !important;
+    color: #111827 !important;
+}
+body.low-perf .action-card-frame.legendary-desecration .action-card-title,
+body.low-perf .card-showcase-card.legendary-desecration .action-card-title {
+    color: #111827 !important;
+}
+body.low-perf .action-card-frame.legendary-desecration .action-card-description,
+body.low-perf .card-showcase-card.legendary-desecration .action-card-description {
+    color: #334155 !important;
+}
+
+body.low-perf .action-card-frame.legendary-devour,
+body.low-perf .card-showcase-card.legendary-devour {
+    background: #4c0f2e !important;
+    border: 2px solid #c9366b !important;
+    color: #ffe3ee !important;
+}
+body.low-perf .action-card-frame.legendary-devour .action-card-title,
+body.low-perf .card-showcase-card.legendary-devour .action-card-title {
+    color: #fff0f5 !important;
+}
+body.low-perf .action-card-frame.legendary-devour .action-card-description,
+body.low-perf .card-showcase-card.legendary-devour .action-card-description {
+    color: #f3c6dd !important;
+}
+
+body.low-perf .action-card-frame.legendary-retrograde,
+body.low-perf .card-showcase-card.legendary-retrograde {
+    background: #1e40af !important;
+    border: 2px solid #93c5fd !important;
+    color: #eff6ff !important;
+}
+body.low-perf .action-card-frame.legendary-retrograde .action-card-title,
+body.low-perf .card-showcase-card.legendary-retrograde .action-card-title {
+    color: #eff6ff !important;
+}
+body.low-perf .action-card-frame.legendary-retrograde .action-card-description,
+body.low-perf .card-showcase-card.legendary-retrograde .action-card-description {
+    color: #dbeafe !important;
+}
+
+body.low-perf .action-card-frame.legendary-crack,
+body.low-perf .card-showcase-card.legendary-crack {
+    background: #9a3412 !important;
+    border: 2px solid #fdba74 !important;
+    color: #fff7ed !important;
+}
+body.low-perf .action-card-frame.legendary-crack .action-card-title,
+body.low-perf .card-showcase-card.legendary-crack .action-card-title {
+    color: #fff7ed !important;
+}
+body.low-perf .action-card-frame.legendary-crack .action-card-description,
+body.low-perf .card-showcase-card.legendary-crack .action-card-description {
+    color: #fed7aa !important;
 }

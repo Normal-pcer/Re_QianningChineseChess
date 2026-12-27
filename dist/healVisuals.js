@@ -10,6 +10,7 @@
  *   没有浏览器 DOM 或 canvas 2d 的环境（如无头自测假 DOM）会直接跳过，不创建定时器或残留节点。
  */
 import { isDamageNumbersSuppressed } from "./damage.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 /** 虚线连线默认持续时间（毫秒）。 */
 export const HEAL_LINK_DURATION = 1000;
 /** 回血飘字默认持续时间（毫秒）。 */
@@ -60,6 +61,8 @@ export function showHealNumber(piece, actualHeal) {
  * 在两个棋子的屏幕坐标之间画一条持续约 1 秒的虚线（从失血点到回血点）。
  */
 export function showHealLink(fromX, fromY, toX, toY, kind, lastTime = HEAL_LINK_DURATION) {
+    if (isLowPerformanceMode())
+        return;
     if (typeof document === "undefined")
         return;
     if (![fromX, fromY, toX, toY].every(Number.isFinite))

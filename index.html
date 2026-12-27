@@ -30,7 +30,12 @@
                     <input type="checkbox" id="experimental-toggle" />
                     <span>实验性功能</span>
                 </label>
-                <p>仅对多人游戏生效。默认常规模式为「生/死之印·渎死与噬生」；勾选后开启「时/空之印·逆时与裂空」实验模式。</p>
+            </div>
+            <div id="low-perf-option" class="experimental-option low-perf-option">
+                <label for="low-perf-toggle">
+                    <input type="checkbox" id="low-perf-toggle" />
+                    <span>低性能模式</span>
+                </label>
             </div>
         </div>
     </div>
@@ -40,8 +45,27 @@
     <script>
         // 实验性功能开关：键名与 experimental.ts 的 EXPERIMENTAL_STORAGE_KEY 保持一致
         var EXPERIMENTAL_KEY = "qianning.experimental.v1";
+        // 低性能模式开关：键名与 lowPerf.ts 的 LOW_PERF_STORAGE_KEY 保持一致（彼此独立）
+        var LOW_PERF_KEY = "qianning.lowPerf.v1";
         window.onload = function () {
             document.getElementById("game-container").style.display = "block";
+
+            var perfToggle = document.getElementById("low-perf-toggle");
+            if (perfToggle) {
+                try {
+                    perfToggle.checked = localStorage.getItem(LOW_PERF_KEY) === "1";
+                } catch (e) {
+                    perfToggle.checked = false;
+                }
+                perfToggle.addEventListener("change", function () {
+                    try {
+                        if (perfToggle.checked) localStorage.setItem(LOW_PERF_KEY, "1");
+                        else localStorage.removeItem(LOW_PERF_KEY);
+                    } catch (e) {
+                        // 无痕模式等禁用 localStorage 的环境下，仅本次勾选不影响存储
+                    }
+                });
+            }
 
             var toggle = document.getElementById("experimental-toggle");
             if (!toggle) return;

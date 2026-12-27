@@ -3,7 +3,10 @@
  *
  * 「裂空之人」卡面：随机缺失 1–3 个正方形区域，每个区域大小随机、面积至多占卡面 4%，
  * 各正方形互不重叠（允许相邻/贴边），每 5 秒重新随机一次。
+ * 低性能模式下不再生成 SVG 缺角与 5 秒刷新器。
  */
+
+import { isLowPerformanceMode, onLowPerformanceModeChange } from "./lowPerf.js";
 
 export interface CrackHolePx {
     x: number;
@@ -120,6 +123,19 @@ function measureElement(el: HTMLElement): { width: number; height: number } {
 }
 
 export function applyRandomCrackHoles(el: HTMLElement, rand: () => number = Math.random) {
+    if (isLowPerformanceMode()) {
+        // 去掉已有缺角与 SVG clipPath，恢复平实卡面
+        const clipId = el.getAttribute ? el.getAttribute(CLIP_ID_ATTR) : null;
+        if (clipId) {
+            document.getElementById(clipId)?.remove();
+            trackedClips.delete(clipId);
+            el.removeAttribute?.(CLIP_ID_ATTR);
+        }
+        el.style.clipPath = "";
+        el.setAttribute?.("data-crack-holes", "0");
+        el.setAttribute?.("data-crack-clip", "low-perf");
+        return;
+    }
     const { width, height } = measureElement(el);
     const holes = generateCrackHoles(width, height, rand);
     const d = buildCrackClipPath(holes, width, height);
@@ -178,9 +194,15 @@ export function ensureCrackCardTicker() {
     if (!probe || typeof probe.getContext !== "function") return;
     tickerStarted = true;
     const handle = window.setInterval(() => {
+        if (isLowPerformanceMode()) return;
         refreshAllCrackCards();
     }, 5000) as unknown as { unref?: () => void } | number;
     if (handle && typeof (handle as { unref?: () => void }).unref === "function") {
         (handle as { unref: () => void }).unref();
     }
 }
+
+// 实时切换低性能模式时立刻刷一次卡面（去掉或恢复缺角）
+onLowPerformanceModeChange(() => {
+    if (typeof document !== "undefined") refreshAllCrackCards();
+});

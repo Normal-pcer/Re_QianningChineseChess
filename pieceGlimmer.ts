@@ -13,6 +13,7 @@
  * 波浪幅度 / 带宽 / 段数 / 速度都在 GLIMMER_SPECS 里调整。
  */
 import type { Piece } from "./piece.js";
+import { isLowPerformanceMode, onLowPerformanceModeChange } from "./lowPerf.js";
 
 /** 与 desecration.ts / blight.ts 中的效果 id 保持一致。 */
 const DESECRATION_EFFECT_ID = "desecration";
@@ -533,6 +534,11 @@ function drawLayer(state: LayerState, dt: number) {
 }
 
 function frame(now: number) {
+    if (isLowPerformanceMode()) {
+        stopAllGlimmers();
+        rafId = null;
+        return;
+    }
     const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
     lastFrameTime = now;
 
@@ -551,7 +557,21 @@ function frame(now: number) {
     rafId = requestAnimationFrame(frame);
 }
 
+function stopAllGlimmers() {
+    for (const layer of activeLayers.keys()) {
+        if (layer.parentElement) layer.parentElement.removeChild(layer);
+    }
+    activeLayers.clear();
+    if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    rafId = null;
+}
+
+onLowPerformanceModeChange((on) => {
+    if (on) stopAllGlimmers();
+});
+
 function ensureAnimationLoop() {
+    if (isLowPerformanceMode()) return;
     if (rafId !== null) return;
     if (typeof requestAnimationFrame !== "function") return;
     lastFrameTime = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -588,6 +608,18 @@ const layerSignatures = new WeakMap<HTMLElement, string>();
 export function renderPieceGlimmers(piece: Piece) {
     const element = piece.htmlElement;
     if (!element) return;
+
+    // 低性能模式：不创建浮光画布，也不启动 rAF 循环；已有浮光层一并移除。
+    if (isLowPerformanceMode()) {
+        const existing = glimmerLayerOf(element);
+        if (existing) {
+            activeLayers.delete(existing);
+            if (existing.parentElement) existing.parentElement.removeChild(existing);
+            else element.removeChild(existing);
+            layerSignatures.delete(element);
+        }
+        return;
+    }
 
     const keys = piece.dead ? [] : collectGlimmerKeys(piece);
     const signature = keys.join(",");

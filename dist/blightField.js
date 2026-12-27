@@ -10,6 +10,7 @@
  * 由 Piece.draw() 触发重绘（并按签名缓存，状态没变时不重复绘制）。
  */
 import { Position } from "./position.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 const BLIGHT_ID = "blight";
 /** 场地边长占棋盘方格的比例。 */
 const FIELD_SIZE_RATIO = 0.8;
@@ -154,6 +155,16 @@ function measureCellSize() {
  * 按当前所有棋子的凋零状态重画场地特效。没有凋零时清空画布。
  */
 export function renderBlightField(allPieces) {
+    // 低性能模式：不绘制凋零场地层，保留棋子状态栏里的「凋零」文字说明。
+    if (isLowPerformanceMode()) {
+        if (canvas !== null) {
+            canvas.remove();
+            canvas = null;
+            ctx = null;
+        }
+        lastSignature = "low-perf";
+        return;
+    }
     const context = ensureCanvas();
     if (context === null || canvas === null)
         return;

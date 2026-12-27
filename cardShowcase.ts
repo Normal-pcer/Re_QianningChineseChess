@@ -13,6 +13,7 @@
  */
 
 import { acquireInteractionLock } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { applyRandomCrackHoles } from "./cardVisuals.js";
 import { getCardStory } from "./cardStory.js";
 import type { ActionCard } from "./actionCard.js";
@@ -110,6 +111,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function supportsParticleAnimation(): boolean {
+    if (isLowPerformanceMode()) return false;
     if (typeof document === "undefined" || typeof window === "undefined") return false;
     if (typeof window.requestAnimationFrame !== "function") return false;
     try {

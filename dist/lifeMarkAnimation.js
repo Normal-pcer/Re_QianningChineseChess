@@ -22,6 +22,7 @@
  * 这样存档 / 悔棋 / 无头自测都不需要等动画。
  */
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { lifeMarkIconElement, markGhostClass, markIconSvg, } from "./lifeMark.js";
 /** 金光展示的时间。 */
 const GLOW_DURATION = 620;
@@ -57,6 +58,8 @@ function nextFrame() {
  * 无头自测里没有真正的棋盘，直接跳过，避免调度一堆定时器。
  */
 function canAnimate() {
+    if (isLowPerformanceMode())
+        return false;
     if (typeof document === "undefined")
         return false;
     if (typeof window === "undefined")

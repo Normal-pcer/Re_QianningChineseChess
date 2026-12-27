@@ -13,10 +13,13 @@
  *   - 火焰用 destination-out 渐隐形成拖尾，与参考实现一致。
  */
 import { showDamageNumberAt } from "./damage.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { acquireInteractionLock } from "./interactionLock.js";
 import { Position } from "./position.js";
 /** 页面具备演出条件吗？无头自测里没有真正的棋盘，直接跳过。 */
 export function canPlayDesecrationAnimation() {
+    if (isLowPerformanceMode())
+        return false;
     if (typeof document === "undefined")
         return false;
     if (typeof window === "undefined")

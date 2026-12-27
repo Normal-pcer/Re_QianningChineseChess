@@ -12,6 +12,7 @@
  * 立刻同步结算，不引入任何时序变化，方便无头自测与不同入口复用。
  */
 import { acquireInteractionLock } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { applyRandomCrackHoles } from "./cardVisuals.js";
 import { getCardStory } from "./cardStory.js";
 /** 粒子飞行与结算的时间轴（毫秒）。 */
@@ -57,6 +58,8 @@ function prefersReducedMotion() {
     }
 }
 function supportsParticleAnimation() {
+    if (isLowPerformanceMode())
+        return false;
     if (typeof document === "undefined" || typeof window === "undefined")
         return false;
     if (typeof window.requestAnimationFrame !== "function")

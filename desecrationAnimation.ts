@@ -14,6 +14,7 @@
  */
 
 import { showDamageNumberAt } from "./damage.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { acquireInteractionLock } from "./interactionLock.js";
 import type { Piece } from "./piece.js";
 import { Position } from "./position.js";
@@ -54,6 +55,7 @@ export interface BathOfFireAnimationResult {
 
 /** 页面具备演出条件吗？无头自测里没有真正的棋盘，直接跳过。 */
 export function canPlayDesecrationAnimation(): boolean {
+    if (isLowPerformanceMode()) return false;
     if (typeof document === "undefined") return false;
     if (typeof window === "undefined") return false;
     return (

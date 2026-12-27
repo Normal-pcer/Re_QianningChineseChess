@@ -16,6 +16,7 @@
  * 调用方拿到的也是 false，不会留下任何定时器或 DOM。
  */
 import { acquireInteractionLock } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { Team } from "./team.js";
 import { pieces, round } from "./world.js";
 /** 关闭时淡出的时长（毫秒），与 style.css 的 settlement-overlay-out 对齐。 */
@@ -46,6 +47,8 @@ const clamp01 = (value) => Math.min(1, Math.max(0, value));
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 /** 页面具备播放条件吗？无头自测的假 DOM 没有 canvas 2D 上下文，直接判否。 */
 export function canAnimateSettlement() {
+    if (isLowPerformanceMode())
+        return false;
     if (typeof document === "undefined" || typeof window === "undefined")
         return false;
     const body = document.body;

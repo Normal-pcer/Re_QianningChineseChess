@@ -17,6 +17,7 @@
  */
 
 import { acquireInteractionLock } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import { Team } from "./team.js";
 import { pieces, round } from "./world.js";
 
@@ -99,6 +100,7 @@ interface StatEntry {
 
 /** 页面具备播放条件吗？无头自测的假 DOM 没有 canvas 2D 上下文，直接判否。 */
 export function canAnimateSettlement(): boolean {
+    if (isLowPerformanceMode()) return false;
     if (typeof document === "undefined" || typeof window === "undefined") return false;
     const body = document.body;
     if (!body || typeof body.appendChild !== "function") return false;

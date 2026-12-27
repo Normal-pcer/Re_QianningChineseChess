@@ -23,6 +23,7 @@
  */
 
 import { acquireInteractionLock, waitUntilInteractable } from "./interactionLock.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import {
     LifeMarkGrantStep,
     LifeMarkReviveStep,
@@ -69,6 +70,7 @@ function nextFrame(): Promise<void> {
  * 无头自测里没有真正的棋盘，直接跳过，避免调度一堆定时器。
  */
 function canAnimate() {
+    if (isLowPerformanceMode()) return false;
     if (typeof document === "undefined") return false;
     if (typeof window === "undefined") return false;
     return document.getElementById("gameboard") !== null && document.getElementById("effects") !== null;

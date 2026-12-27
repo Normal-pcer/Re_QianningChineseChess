@@ -18,6 +18,7 @@
     "test:experimental": "node tools/page-smoke.mjs ai --experimental && node tools/page-smoke.mjs multiplayer --experimental",
     "test:lifeDeath": "node tools/experimental-selftest.mjs",
     "test:timespace": "node tools/timespace-selftest.mjs",
+    "test:lowperf": "node tools/lowperf-selftest.mjs",
     "test:debug": "node tools/debug-selftest.mjs && node tools/page-smoke.mjs multiplayer --debug"
   }
 }

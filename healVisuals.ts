@@ -11,6 +11,7 @@
  */
 
 import { isDamageNumbersSuppressed } from "./damage.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import type { Piece } from "./piece.js";
 
 export type HealLinkKind = "heal" | "drain";
@@ -85,6 +86,7 @@ export function showHealLink(
     kind: HealLinkKind,
     lastTime: number = HEAL_LINK_DURATION
 ) {
+    if (isLowPerformanceMode()) return;
     if (typeof document === "undefined") return;
     if (![fromX, fromY, toX, toY].every(Number.isFinite)) return;
 

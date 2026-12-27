@@ -36,6 +36,7 @@ import {
     PieceMovingStrategy,
 } from "./pieceStrategy.js";
 import { Position } from "./position.js";
+import { isLowPerformanceMode } from "./lowPerf.js";
 import {
     getCurrentSelection,
     ItemType,
@@ -443,7 +444,8 @@ export function renderVoidEntranceLayer() {
         gameboard;
     const cssWidth = Math.max(1, refHost.clientWidth || window.innerWidth);
     const cssHeight = Math.max(1, refHost.clientHeight || window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const lowPerf = isLowPerformanceMode();
+    const dpr = lowPerf ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
         canvas.width = Math.round(cssWidth * dpr);
         canvas.height = Math.round(cssHeight * dpr);
@@ -471,16 +473,16 @@ export function renderVoidEntranceLayer() {
         ctx.save();
         ctx.fillStyle = isRed ? "rgba(220, 38, 38, 0.17)" : "rgba(37, 99, 235, 0.16)";
         ctx.strokeStyle = isRed ? "rgba(220, 38, 38, 0.85)" : "rgba(29, 78, 216, 0.85)";
-        ctx.lineWidth = 2.6;
-        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = lowPerf ? 1.5 : 2.6;
+        if (!lowPerf) ctx.setLineDash([6, 4]);
         ctx.beginPath();
         ctx.rect(x0, y0, w, h);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 入口周围可进入的方格中心画小菱形标记，提示「方格内部可进入」
-        for (let gx = minX; gx <= maxX; gx++) {
+        // 低性能模式省略方格中心的小菱形装饰，只保留 3×3 入口范围（玩法关键信息）
+        if (!lowPerf) for (let gx = minX; gx <= maxX; gx++) {
             for (let gy = minY; gy <= maxY; gy++) {
                 for (const sq of adjacentSquareCenters(gx, gy)) {
                     const sx = originScreen.x + sq.x * unitX;

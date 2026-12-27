@@ -24,6 +24,13 @@ import { applyExperimentalSetup } from "./experimental.js";
 import { LifeMarkTrigger } from "./lifeMark.js";
 import { initTutorialUI } from "./tutorials.js";
 import { ensureCrackCardTicker } from "./cardVisuals.js";
+import {
+    initLowPerformanceMode,
+    isLowPerformanceMode,
+    onLowPerformanceModeChange,
+    setLowPerformanceMode,
+} from "./lowPerf.js";
+import { renderWorld } from "./round.js";
 // 副作用导入：注册实验规则的两张特殊卡、状态效果与伤害钩子。
 import "./desecration.js";
 import "./blight.js";
@@ -183,6 +190,31 @@ export interface GameSetupOptions {
     onBoardClick?: (position: Position) => void;
 }
 
+let lowPerfUiBound = false;
+
+/** 绑定对局内「低性能」快捷开关；可在对局中随时实时切换，不影响规则。 */
+function bindLowPerfToggle() {
+    if (lowPerfUiBound) return;
+    lowPerfUiBound = true;
+    initLowPerformanceMode();
+    const button = document.getElementById("low-perf-toggle");
+    if (!button) return;
+
+    const syncLabel = () => {
+        const on = isLowPerformanceMode();
+        button.textContent = on ? "低性能：开" : "低性能：关";
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+    };
+    syncLabel();
+
+    button.onclick = () => setLowPerformanceMode(!isLowPerformanceMode());
+    onLowPerformanceModeChange(() => {
+        syncLabel();
+        // 立即重绘当前世界，使浮光/场地/入口等图层按新画质重建或清除。
+        if (document.getElementById("gameboard")) renderWorld();
+    });
+}
+
 /**
  * 建立一局新对局。
  * 调用前应当先初始化选子系统（Selection.setCurrentSelection）。
@@ -190,6 +222,7 @@ export interface GameSetupOptions {
 export function setupGame(options: GameSetupOptions = {}) {
     // 左下角的教程入口。必须尽早建立，否则首次解锁时弹窗无处可弹。
     initTutorialUI();
+    bindLowPerfToggle();
     putPieces(); // 放置棋子
     Position._calculateGameboardSize();
     if (options.onBoardClick) bindGameboardClick(options.onBoardClick);
