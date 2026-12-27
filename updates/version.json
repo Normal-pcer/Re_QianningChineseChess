@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-20T06:40:21Z",
+  "generatedAt": "2026-12-27T11:58:46Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.20.1440",
+  "latest": "v2026.12.27.1958",
   "payloads": [
+    {
+      "version": "v2026.12.27.1958",
+      "file": "payload-v2026.12.27.1958.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.1958.zip",
+      "bytes": 234780,
+      "sha256": "644329a7ca07435e3546a128e0d0a6e9f8eeb3f66d91fb0cb2f8f5b3cf743fd9",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.20.1440",
       "file": "payload-v2026.12.20.1440.zip",
@@ -20,16 +28,8 @@
       "bytes": 172754,
       "sha256": "d7b20d4a3a2dc5d1b334fd2dd6594ad3ba5b82d83d7cb6e6988515f6543e5241",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.17.2305",
-      "file": "payload-v2026.12.17.2305.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.17.2305.zip",
-      "bytes": 171942,
-      "sha256": "7cc11d7d1e4b72a5a217c43efb93dabfaa27813324d411cb0b9ffa6ee8695d8c",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "对局结算动画：将 / 帅阵亡后整屏播放胜负演出（标题砸落、朱红「胜」印、数据滚动、火星金尘粒子），多人模式标题为 red赢了 / black赢了，人机为 你赢了 / AI 赢了；多人调试面板新增结算动画预览按钮，并去掉存档 / 读档的「(测试功能)」标注。",
+  "notes": "四印记轮回与「逆时之人 / 裂空之人」：生/死之印发卡成为新常规（发渎死/噬生之人），实验模式新增时之印（沙漏蓝图标→逆时之人）与空之印（立方体图标→裂空之人）。逆时回溯 6 轮进入追忆、自由方改命与非自由方轨迹重演；裂空开启半格空间入口、裂空 III→I 攻击计数与换位；附带回血连线飘字、生死契约与卡面新特效。人机对战标注已弃用。",
   "minShell": "0.1.0"
 }
