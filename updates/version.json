@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-27T12:53:21Z",
+  "generatedAt": "2026-12-27T14:46:48Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.27.2053",
+  "latest": "v2026.12.27.2246",
   "payloads": [
+    {
+      "version": "v2026.12.27.2246",
+      "file": "payload-v2026.12.27.2246.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.2246.zip",
+      "bytes": 248294,
+      "sha256": "acf362bbffaa34e3c6443a751a2574d90015d326f22fb86cd644d7e4f3b99966",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.27.2053",
       "file": "payload-v2026.12.27.2053.zip",
@@ -20,16 +28,8 @@
       "bytes": 234780,
       "sha256": "644329a7ca07435e3546a128e0d0a6e9f8eeb3f66d91fb0cb2f8f5b3cf743fd9",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.20.1440",
-      "file": "payload-v2026.12.20.1440.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.20.1440.zip",
-      "bytes": 182913,
-      "sha256": "24c297a758c104f9df9dac5cbcf1f8a0261820f90cedbe51ed51dedfa632cd99",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "新增独立的「低性能模式」开关：主页复选框与对局内快捷按钮，可随时实时切换；关闭棋子浮光、粒子/连线特效、卡牌流光与结算演出，简化阴影和滤镜以提升流畅度，规则与数值完全不变。同时移除主页两处开关说明文字。",
+  "notes": "新增「重构」：牺牲一张选中卡牌，粒子分三团浮现三张不同卡牌，必须任选其一并结束回合；录入「逆时之人」「裂空之人」正式卡牌故事并修正逆时卡故事配色；「逆时之人」改为先放大卡牌、再点击棋盘任意处确认使用，避免误用。",
   "minShell": "0.1.0"
 }
