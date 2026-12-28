@@ -232,6 +232,47 @@ check(new Position(4, 3, true).toString() === "E3", "整数格点仍显示大写
     check(posHas(redP.destinations, 5.5, 4.5) && posHas(redP.destinations, 4.5, 6.5) && posHas(redP.destinations, 4, 4) && posHas(redP.destinations, 5, 5), "裂隙内移动含后八向半整数射线与相邻 4 个整数格点出口");
 }
 
+{
+    // 将 / 帅无论如何都不能进入空之隙（主动走子与友军换位均不可）
+    const redMaster = pieces.find((p) => p.team === Team.Red && p.type === "master");
+    const blackMaster = pieces.find((p) => p.team === Team.Black && p.type === "master");
+    const redHorse = pieces.find((p) => p.team === Team.Red && p.type === "horse");
+    keepOnly([redMaster, blackMaster, redHorse]);
+    crack.castCrackEntrance(Team.Red, new Position(4, 1, true));
+    place(redMaster, 4, 1);
+    check(
+        !posHas(redMaster.destinations, 3.5, 0.5) &&
+            !posHas(redMaster.destinations, 4.5, 0.5) &&
+            !posHas(redMaster.destinations, 3.5, 1.5) &&
+            !posHas(redMaster.destinations, 4.5, 1.5),
+        "站在己方红色入口上的将 / 帅不能主动走进相邻方格中心"
+    );
+
+    place(redHorse, 4.5, 0.5);
+    crack.applyCrack(redHorse, 3);
+    check(!crack.voidSwapTargets(redHorse).includes(redMaster), "将 / 帅不会成为空之隙友军换位的目标");
+    const swapped = crack.executeVoidSwap(redHorse, redMaster);
+    check(
+        !swapped &&
+            redMaster.position.x === 4 &&
+            redMaster.position.y === 1 &&
+            redHorse.position.x === 4.5 &&
+            redHorse.position.y === 0.5,
+        "即使直接调用换位执行，也不能把将 / 帅送入空之隙"
+    );
+    place(redMaster, 4, 1);
+    const direct = redMaster.move(new Position(4.5, 1.5, true));
+    check(
+        !direct ||
+            (!crack.isVoidPiece(redMaster) &&
+                !redMaster.position.isVoidInterior() &&
+                Number.isInteger(redMaster.position.x) &&
+                Number.isInteger(redMaster.position.y) &&
+                crack.crackLevel(redMaster) === 0),
+        "即使直接调用 move，将 / 帅也会被强制退回整数格点且不会获得裂空"
+    );
+}
+
 /* ============================== 2. 射线遮挡、禁击退、击杀追击与计数器 ============================== */
 out("=== 2. 裂隙内攻击、遮挡、无击退与裂空 III→II→I 计数 ===");
 resetBoard();

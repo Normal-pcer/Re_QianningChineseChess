@@ -8,6 +8,7 @@
  *   「位于空之隙」⇔ 棋子坐标的 x、y 均为半整数。不需要额外标记。
  * - 进入：只有站在己方颜色的有效入口格点上，主动移动进相邻的方格中心才算进入（获得裂空 III）；
  *   或者通过友军换位进入。其他任何方式不能进入空之隙。
+ *   将 / 帅无论如何都不能进入空之隙（包括通过友军换位）。
  * - 退出：方格内的棋子可以随时移动到相邻的 4 个整数格点（坐标变整数即离开空之隙、移除裂空）。
  *   入口到期消失后，已处于空之隙中的棋子仍能在半整数点之间正常移动，也能正常退回格点离开。
  * - 裂隙内移动：可在半整数点之间按后八向射线移动（只能穿过整数坐标的棋子，会被半整数坐标棋子挡住）；
@@ -29,7 +30,7 @@ import { AttributeModifier } from "./attributeProvider.js";
 import { castCardToTarget, hideCardShowcase, screenPointOfGrid } from "./cardShowcase.js";
 import { returnCardById } from "./cardLooting.js";
 import { registerLevelDescriptionFactory, StatusEffect } from "./effect.js";
-import { Piece, pieces } from "./piece.js";
+import { Piece, PieceType, pieces } from "./piece.js";
 import {
     PieceActionStrategy,
     PieceAttackingStrategy,
@@ -215,8 +216,30 @@ export function removeCrack(piece: Piece): void {
     }
 }
 
+/** 将 / 帅永远不能进入空之隙。 */
+function isVoidForbiddenPiece(piece: Piece): boolean {
+    return piece.type === PieceType.Master;
+}
+
+/** 将 / 帅若因异常路径落入裂隙，强制退回最近的空闲整数格点。 */
+function nearestEmptyGridPosition(pos: Position): Position | null {
+    let best: Position | null = null;
+    let bestDist = Infinity;
+    for (let x = 0; x <= 8; x++) {
+        for (let y = 0; y <= 9; y++) {
+            if (pieceAtExact(x, y) !== null) continue;
+            const dist = Math.abs(x - pos.x) + Math.abs(y - pos.y);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = new Position(x, y, true);
+            }
+        }
+    }
+    return best;
+}
+
 export function applyCrack(piece: Piece, level: number = 3): void {
-    if (piece.dead) return;
+    if (piece.dead || isVoidForbiddenPiece(piece)) return;
     removeCrack(piece);
     const movingMod = new AttributeModifier(new CrackMovingStrategy());
     const attackMod = new AttributeModifier(new CrackAttackingStrategy());
@@ -244,6 +267,13 @@ export function applyCrack(piece: Piece, level: number = 3): void {
 registerAfterPieceMoveHook((piece) => {
     if (piece.dead) {
         if (findCrackEffect(piece)) removeCrack(piece);
+        return;
+    }
+    if (isVoidForbiddenPiece(piece) && piece.position.isVoidInterior()) {
+        // 兜底：将 / 帅绝不进入空之隙（正常走子、换位都已在入口处拦截）。
+        const exit = nearestEmptyGridPosition(piece.position);
+        if (exit !== null) piece.position = exit;
+        removeCrack(piece);
         return;
     }
     const inVoid = piece.position.isVoidInterior();
@@ -311,7 +341,14 @@ export function voidSwapTargets(piece: Piece): Piece[] {
     const out: Piece[] = [];
     for (const corner of adjacentIntegerCorners(piece.position)) {
         const occupant = pieceAtExact(corner.x, corner.y);
-        if (occupant !== null && occupant !== piece && occupant.team === piece.team) out.push(occupant);
+        if (
+            occupant !== null &&
+            occupant !== piece &&
+            occupant.team === piece.team &&
+            !isVoidForbiddenPiece(occupant)
+        ) {
+            out.push(occupant);
+        }
     }
     return out;
 }
@@ -322,6 +359,7 @@ export function voidSwapTargets(piece: Piece): Piece[] {
  */
 export function executeVoidSwap(a: Piece, b: Piece): boolean {
     if (!isVoidPiece(a) || b.dead || a.team !== b.team) return false;
+    if (isVoidForbiddenPiece(b)) return false;
     if (crackLevel(a) < 1) return false;
     if (!voidSwapTargets(a).includes(b)) return false;
 
@@ -380,7 +418,8 @@ export class CrackActionStrategy extends PieceActionStrategy {
 /* ------------------------------ 注入底层钩子 ------------------------------ */
 
 registerExtraMoveDestinationsHook((piece) => {
-    if (piece.dead || piece.position.isVoidInterior() || !piece.position.isIntegerGridPos()) return [];
+    if (piece.dead || isVoidForbiddenPiece(piece)) return [];
+    if (piece.position.isVoidInterior() || !piece.position.isIntegerGridPos()) return [];
     const gx = piece.position.x;
     const gy = piece.position.y;
     if (!isEntranceGridForTeam(gx, gy, piece.team)) return [];
@@ -541,7 +580,8 @@ export class CrackPersonCard extends ActionCard {
             "撕裂空间，开辟裂隙之人……",
             "选择棋盘上的一个格点：以其为中心的 3×3 格点区域成为「空之隙」的入口，持续 5 回合（10 轮），入口带有施放方的颜色。" +
                 "站在己方颜色入口格点上的棋子可主动走进相邻方格内部（进入「空之隙」，获得「裂空 III」）；" +
-                "站在入口格点上的棋子也可额外攻击相邻方格内的敌方棋子（不能攻击友军）。红/黑入口各自限制同色棋子进入，多个入口可并存。",
+                "站在入口格点上的棋子也可额外攻击相邻方格内的敌方棋子（不能攻击友军）。红/黑入口各自限制同色棋子进入，多个入口可并存。" +
+                "将 / 帅无论如何都不能进入「空之隙」，也不能通过友军换位进入。",
             "legendary",
             "crack"
         );
