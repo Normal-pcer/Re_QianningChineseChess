@@ -37,6 +37,22 @@
                         <ul id="effect-list"></ul>
                     </div>
                 </div>
+                <div id="round-progress" title="下一个印记结算点开始时，会先结算已有印记，再施加新的印记">
+                    <div class="round-progress-header">
+                        <span id="round-progress-current">Round 0</span>
+                        <span id="round-progress-next">下一结算：Round 20</span>
+                    </div>
+                    <div
+                        id="round-progress-track"
+                        role="progressbar"
+                        aria-label="印记轮次进度"
+                        aria-valuemin="0"
+                        aria-valuemax="20"
+                        aria-valuenow="0"
+                    >
+                        <div id="round-progress-fill"></div>
+                    </div>
+                </div>
             </div>
             <div id="center-column">
                 <div id="gameboard">

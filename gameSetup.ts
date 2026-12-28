@@ -37,6 +37,7 @@ import "./blight.js";
 import "./crackSpace.js";
 import "./retrograde.js";
 import "./reconstruct.js";
+import "./roundProgress.js";
 import { seedRetrogradeInitialSnapshot } from "./retrograde.js";
 
 export { applyInitialProtection };

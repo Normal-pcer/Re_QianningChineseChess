@@ -109,8 +109,19 @@ const DEFENSE_PER_MARK = 200;
 /** 每次赋予的枚数（均摊给至多 3 个不同棋子）。 */
 const MARKS_PER_GRANT = 3;
 /** 第 10 回合（round 20）首次赋予，每 7 回合（14 手 / 轮）触发一次。 */
-const EXPERIMENT_FIRST_TRIGGER_ROUND = 20;
-const EXPERIMENT_TRIGGER_INTERVAL = 14;
+export const EXPERIMENT_FIRST_TRIGGER_ROUND = 20;
+export const EXPERIMENT_TRIGGER_INTERVAL = 14;
+/** 严格晚于 currentRound 的下一个印记触发点（先结算已有印记，再赋予新印记）。 */
+export function nextLifeMarkTriggerRound(currentRound) {
+    if (!Number.isFinite(currentRound))
+        return EXPERIMENT_FIRST_TRIGGER_ROUND;
+    const r = Math.max(0, Math.floor(currentRound));
+    if (r < EXPERIMENT_FIRST_TRIGGER_ROUND)
+        return EXPERIMENT_FIRST_TRIGGER_ROUND;
+    return (EXPERIMENT_FIRST_TRIGGER_ROUND +
+        (Math.floor((r - EXPERIMENT_FIRST_TRIGGER_ROUND) / EXPERIMENT_TRIGGER_INTERVAL) + 1) *
+            EXPERIMENT_TRIGGER_INTERVAL);
+}
 /** 复苏棋子获得的初始之护回合数。 */
 const REVIVE_PROTECTION_ROUNDS = 2;
 /**
