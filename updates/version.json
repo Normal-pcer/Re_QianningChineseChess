@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2027-01-01T12:01:38Z",
+  "generatedAt": "2027-01-01T14:34:17Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2027.01.01.2001",
+  "latest": "v2027.01.01.2234",
   "payloads": [
+    {
+      "version": "v2027.01.01.2234",
+      "file": "payload-v2027.01.01.2234.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2027.01.01.2234.zip",
+      "bytes": 309274,
+      "sha256": "0bebfce1e651c8642b5966cf50a51617550e9c17788f82891eb1c39d299afbeb",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2027.01.01.2001",
       "file": "payload-v2027.01.01.2001.zip",
@@ -20,16 +28,8 @@
       "bytes": 248294,
       "sha256": "acf362bbffaa34e3c6443a751a2574d90015d326f22fb86cd644d7e4f3b99966",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.27.2053",
-      "file": "payload-v2026.12.27.2053.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.2053.zip",
-      "bytes": 238334,
-      "sha256": "9e49bea313b7ba1091e7f12e2bec8c11fa1176f07d71eebcbbf41d8719db3760",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "新增互动新手教程（首次启动自动展示、可跳过、主页常驻入口，六步实操与黑方预设走法）、局域网联机对战（双端快照同步、聊天与回放校验）以及新版界面皮肤（可一键切回经典界面）；同步更新左下角 Round 进度条、飘字时长与特效降级细节。",
+  "notes": "重写新手教程为三幕反转剧本：先伪装成纯传统象棋入门（左栏仅显示位置、隐藏血环与抽卡），四步走完后突然黑屏逐字播放「悖理之人」官方原文，生死时空四印从句边浮现、围成圆环并天降敌子；随后将帅从 1 点血每 0.8 秒跳加至 7500、全棋血环同时亮起，依次教学生命值、抽卡与技能卡、追思之印抢夺及四系结算发奖，全部文案严格按剧本原文呈现。",
   "minShell": "0.1.0"
 }
