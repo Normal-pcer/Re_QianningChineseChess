@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2026-12-27T14:46:48Z",
+  "generatedAt": "2027-01-01T12:01:38Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2026.12.27.2246",
+  "latest": "v2027.01.01.2001",
   "payloads": [
+    {
+      "version": "v2027.01.01.2001",
+      "file": "payload-v2027.01.01.2001.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2027.01.01.2001.zip",
+      "bytes": 298372,
+      "sha256": "06922baa30ede99d77e6f6c3dbca5706460f8660f0a6e2b42062d98a9fddaaef",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2026.12.27.2246",
       "file": "payload-v2026.12.27.2246.zip",
@@ -20,16 +28,8 @@
       "bytes": 238334,
       "sha256": "9e49bea313b7ba1091e7f12e2bec8c11fa1176f07d71eebcbbf41d8719db3760",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.27.1958",
-      "file": "payload-v2026.12.27.1958.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.1958.zip",
-      "bytes": 234780,
-      "sha256": "644329a7ca07435e3546a128e0d0a6e9f8eeb3f66d91fb0cb2f8f5b3cf743fd9",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "新增「重构」：牺牲一张选中卡牌，粒子分三团浮现三张不同卡牌，必须任选其一并结束回合；录入「逆时之人」「裂空之人」正式卡牌故事并修正逆时卡故事配色；「逆时之人」改为先放大卡牌、再点击棋盘任意处确认使用，避免误用。",
+  "notes": "新增互动新手教程（首次启动自动展示、可跳过、主页常驻入口，六步实操与黑方预设走法）、局域网联机对战（双端快照同步、聊天与回放校验）以及新版界面皮肤（可一键切回经典界面）；同步更新左下角 Round 进度条、飘字时长与特效降级细节。",
   "minShell": "0.1.0"
 }
