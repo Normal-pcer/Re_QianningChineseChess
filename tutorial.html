@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>千宁中国象棋 - 新手互动教程</title>
+        <title>象棋新手入门 - 千宁中国象棋</title>
         <script>
             // 界面皮肤：与主页 / 对局页一致，在样式加载前决定，避免首屏闪烁。
             (function () {
@@ -162,6 +162,10 @@
                 font-size: clamp(12.5px, 1.48vh, 15px);
                 line-height: 1.62;
                 text-align: left;
+                white-space: pre-line;
+            }
+            html.guide-pretend-ui .guide-text {
+                color: #2b3d4e;
             }
             .guide-action {
                 margin-top: 10px;
@@ -373,6 +377,362 @@
                 .guide-text {
                     line-height: 1.48;
                 }
+            }
+
+            /* ================= 伪装外观（位置属性 / 血环 / 抽卡手牌分开开关） ================= */
+            html.guide-pretend-ui #loot-card-button,
+            html.guide-pretend-ui #player-assets,
+            html.guide-pretend-ui #round-progress,
+            html.guide-pretend-ui #effect-list-container {
+                display: none !important;
+            }
+            /* 默认只露第 1 个 li（位置）；加 guide-stats-hp 后露到第 2 个 li（生命值） */
+            html.guide-pretend-ui:not(.guide-stats-hp) #data-list li:nth-child(n+2) {
+                display: none !important;
+            }
+            html.guide-stats-hp #data-list li:nth-child(n+3),
+            html.guide-stats-hp #effect-list-container {
+                display: none !important;
+            }
+            /* 棋子外圈的血环 svg 与状态浮光可单独藏起 */
+            html.guide-hide-hp .piece > svg {
+                opacity: 0 !important;
+                visibility: hidden;
+            }
+            html.guide-hide-hp .piece-glimmer-layer {
+                opacity: 0 !important;
+            }
+            html.guide-masters-hp #red-master1 > svg,
+            html.guide-masters-hp #black-master1 > svg {
+                opacity: 1 !important;
+                visibility: visible !important;
+            }
+            html.guide-pretend-ui .guide-panel {
+                border-color: #a9bed1;
+                border-left-color: #3f6485;
+                background: linear-gradient(160deg, #fbfdff 0%, #edf3f8 100%);
+                color: #1f2f3d;
+            }
+            html.guide-pretend-ui .guide-badge {
+                background: #3f6485;
+            }
+            html.guide-pretend-ui .guide-title {
+                color: #1d3448;
+            }
+            html.guide-pretend-ui .guide-step {
+                color: #476b8c;
+            }
+            html.guide-pretend-ui .guide-progress-fill {
+                background: linear-gradient(90deg, #6c93b5, #3f6485);
+            }
+            html.guide-pretend-ui .guide-action {
+                background: #e3edf6;
+                border-color: #b5cbe0;
+                color: #274966;
+            }
+
+            .pretend-notes {
+                box-sizing: border-box;
+                margin: 8px 10px 0;
+                padding: 12px 14px;
+                border: 1px solid #c8d6e3;
+                border-radius: 12px;
+                background: rgba(247, 251, 255, 0.94);
+                color: #35506a;
+                font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
+            }
+            html:not(.guide-pretend-ui) .pretend-notes {
+                display: none !important;
+            }
+            .pretend-notes-title {
+                margin-bottom: 6px;
+                color: #2d4f70;
+                font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.12em;
+            }
+            .pretend-notes-body {
+                margin: 0;
+                font-size: 14.5px;
+                line-height: 1.85;
+            }
+
+            /* 揭开伪装后的正式面板气质 */
+            .guide-panel.is-real {
+                border-color: #d8a85c;
+                border-left-color: #8f2419;
+                background: linear-gradient(155deg, #fff8eb 0%, #f3dfc0 100%);
+                box-shadow: 0 10px 30px rgba(120, 48, 24, 0.24), 0 0 0 1px rgba(168, 61, 43, 0.12);
+            }
+
+            /* ================= 第二幕：全黑独白 ================= */
+            #guide-blackout.guide-blackout {
+                position: fixed;
+                inset: 0;
+                z-index: 1000000;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0;
+                padding: 40px 24px 110px;
+                box-sizing: border-box;
+                background: #000;
+                color: #e8e2d5;
+                cursor: pointer;
+                user-select: none;
+            }
+            .blackout-lines {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 16px;
+                width: min(920px, 90vw);
+            }
+            .blackout-line {
+                min-height: 1.6em;
+                margin: 0;
+                color: #e8e2d5;
+                font-family: "STKaiti", "KaiTi", "Songti SC", "SimSun", serif;
+                font-size: clamp(19px, 2.3vw, 28px);
+                line-height: 1.65;
+                letter-spacing: 0.06em;
+                text-align: center;
+                text-shadow: 0 0 20px rgba(232, 226, 213, 0.14);
+            }
+            .blackout-line.is-accent {
+                color: #d95345;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-shadow: 0 0 22px rgba(217, 83, 69, 0.32);
+            }
+            .blackout-line.is-epilogue {
+                color: #b8ae9c;
+                font-size: clamp(16px, 1.85vw, 22px);
+            }
+            .blackout-line.is-epilogue:last-child {
+                color: #e8c17a;
+                font-size: clamp(19px, 2.2vw, 26px);
+            }
+            .blackout-hint {
+                position: fixed;
+                bottom: 56px;
+                left: 0;
+                right: 0;
+                color: #4c4740;
+                font-family: "Microsoft YaHei", sans-serif;
+                font-size: 12px;
+                letter-spacing: 0.14em;
+                text-align: center;
+                pointer-events: none;
+            }
+            .blackout-actions {
+                position: fixed;
+                right: 26px;
+                bottom: 22px;
+                display: flex;
+                gap: 10px;
+                z-index: 2;
+            }
+            .blackout-btn {
+                padding: 6px 13px;
+                border: 1px solid #2e2b27;
+                border-radius: 999px;
+                background: #121110;
+                color: #7d766b;
+                font-family: "Microsoft YaHei", sans-serif;
+                font-size: 12px;
+                cursor: pointer;
+            }
+            .blackout-btn:hover {
+                border-color: #6e352c;
+                color: #e8e2d5;
+            }
+            .blackout-btn-main {
+                color: #b9ae9c;
+            }
+
+            #guide-finish .guide-overlay-dialog {
+                border-color: #b34533;
+            }
+
+            /* 独白句子旁的「生 / 死 / 时 / 空」印记槽位 */
+            .blackout-line {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                column-gap: 18px;
+            }
+            .blackout-text {
+                flex: 0 1 auto;
+            }
+            .blackout-mark-slot {
+                display: inline-flex;
+                flex: 0 0 48px;
+                align-items: center;
+                justify-content: center;
+                width: 48px;
+                height: 48px;
+                min-height: 48px;
+            }
+            .blackout-mark-slot svg {
+                width: 44px;
+                height: 44px;
+            }
+
+            /* 黑屏四印记飞行层（fixed 定位，不受任何容器偏移影响） */
+            #guide-mark-flight {
+                position: fixed;
+                inset: 0;
+                z-index: 1000002;
+                pointer-events: none;
+            }
+            .flying-mark {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 52px;
+                height: 52px;
+                margin-top: -26px;
+                margin-left: -26px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                will-change: transform, opacity;
+            }
+            .flying-mark svg {
+                width: 50px;
+                height: 50px;
+                overflow: visible;
+            }
+            .flying-mark-ring {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 290px;
+                height: 290px;
+                margin-top: -145px;
+                margin-left: -145px;
+                border: 1.5px solid rgba(226, 194, 132, 0.38);
+                border-radius: 50%;
+                box-shadow: 0 0 40px rgba(226, 194, 132, 0.14), inset 0 0 30px rgba(226, 194, 132, 0.1);
+                pointer-events: none;
+            }
+
+            /* 棋子上四象印记同存的四角角标 */
+            .guide-quad-marks {
+                position: absolute;
+                inset: 0;
+                z-index: 8;
+                pointer-events: none;
+            }
+            .guide-quad-slot {
+                position: absolute;
+                width: 44%;
+                height: 44%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .guide-quad-slot svg {
+                width: 100%;
+                height: 100%;
+                overflow: visible;
+            }
+            .guide-quad-life {
+                top: -11%;
+                left: -11%;
+            }
+            .guide-quad-death {
+                top: -11%;
+                right: -11%;
+            }
+            .guide-quad-time {
+                bottom: -11%;
+                left: -11%;
+            }
+            .guide-quad-space {
+                bottom: -11%;
+                right: -11%;
+            }
+
+            /* 上方神谕低语浮字队列（不拦截鼠标） */
+            #guide-whisper-layer {
+                position: fixed;
+                top: 18px;
+                left: 53%;
+                z-index: 990000;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                width: max-content;
+                max-width: min(620px, 58vw);
+                transform: translateX(-50%);
+                pointer-events: none;
+            }
+            .guide-whisper {
+                box-sizing: border-box;
+                max-width: min(620px, 58vw);
+                white-space: normal;
+                margin: 0 auto;
+                padding: 12px 28px;
+                border: 1px solid rgba(214, 176, 106, 0.48);
+                border-radius: 12px;
+                background: rgba(12, 11, 10, 0.9);
+                box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), 0 0 26px rgba(214, 176, 106, 0.12);
+                color: #f2e9d5;
+                font-family: "STKaiti", "KaiTi", "Songti SC", serif;
+                font-size: clamp(16px, 1.75vw, 21px);
+                line-height: 1.55;
+                letter-spacing: 0.06em;
+                text-align: center;
+                opacity: 0;
+            }
+            .guide-whisper.is-card-get {
+                border-color: rgba(232, 190, 104, 0.85);
+                background: linear-gradient(135deg, rgba(46, 32, 14, 0.94), rgba(18, 14, 10, 0.94));
+                color: #f6d58a;
+            }
+
+            /* 四系印记依次结算法阵 */
+            #guide-settle-stage {
+                position: fixed;
+                inset: 0;
+                z-index: 985000;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 20px;
+                background: rgba(6, 5, 9, 0.72);
+                pointer-events: auto;
+            }
+            .settle-sigil {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 220px;
+                height: 220px;
+                border: 2px solid rgba(255, 255, 255, 0.35);
+                border-radius: 50%;
+            }
+            .settle-sigil svg {
+                width: 112px;
+                height: 112px;
+            }
+            .settle-name {
+                color: #f4ecdc;
+                font-family: "STKaiti", "KaiTi", serif;
+                font-size: 30px;
+                letter-spacing: 0.2em;
+            }
+            .settle-reward {
+                color: #f3d58c;
+                font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
+                font-size: 22px;
+                letter-spacing: 0.08em;
             }
         </style>
     </head>

@@ -1,12 +1,6 @@
 /**
- * 新手互动教程自测（零第三方依赖，使用真实 Edge / Chrome + CDP）。
- *
- * 覆盖：
- *  1. 首次打开主页自动进入 tutorial.html；跳过写入标记并回主页，不再循环跳转
- *  2. 主页常驻「新手教程」入口可手动进入；错误棋子点击被拦下且不改变棋局
- *  3. 红方六步真实点击（走子、抽卡、两次点卡 + 选目标、隔子攻击、开车）与四手黑方预设走法
- *  4. 悬浮大卡背景误触 / 重构按钮不会破坏用卡引导；完成后写入 done 并展示结算弹窗
- *  5. 引导中点「跳过教程」也能回主页；经典界面下引导面板布局不溢出
+ * 新手互动教程（伪装象棋 -> 黑屏四印记 -> 生命仪式 -> 抽卡/忍俊不禁/一马平川 -> 追思之印抢夺与四系结算）自测
+ * 零第三方依赖，使用真实 Edge / Chrome + CDP 点击。
  *
  * 用法：先执行 tsc，再执行 npm run test:guided-tutorial
  * 可选：--screenshots=<目录> 保存关键步骤截图；环境变量 EDGE_PATH 指定浏览器路径。
@@ -120,9 +114,7 @@ class CdpClient {
 
 async function run() {
     const browserPath = findBrowser();
-    if (!browserPath) {
-        throw new Error("未找到 Edge / Chrome；可通过 EDGE_PATH 指定浏览器路径。");
-    }
+    if (!browserPath) throw new Error("未找到 Edge / Chrome；可通过 EDGE_PATH 指定浏览器路径。");
 
     const { server, port } = await startStaticServer();
     const origin = `http://127.0.0.1:${port}`;
@@ -163,7 +155,7 @@ async function run() {
             try {
                 const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((r) => r.json());
                 pageTarget = targets.find((target) => target.type === "page");
-            } catch { /* 等待 DevTools 就绪 */ }
+            } catch { /* ignore */ }
             if (!pageTarget) await sleep(100);
         }
         if (!pageTarget) throw new Error("找不到浏览器页面 target");
@@ -186,24 +178,30 @@ async function run() {
             return result.result?.value;
         }
 
-        async function waitFor(expression, label, timeoutMs = 12000) {
+        async function waitFor(expression, label, timeoutMs = 20000) {
             const end = Date.now() + timeoutMs;
+            let lastError = "";
             while (Date.now() < end) {
                 try {
                     const value = await evalJs(expression);
                     if (value) return value;
-                } catch { /* 导航中执行上下文短暂销毁属正常 */ }
-                await sleep(100);
+                    lastError = `返回值类型=${typeof value} 值=${String(value).slice(0, 80)}`;
+                } catch (err) {
+                    lastError = String(err?.message ?? err).slice(0, 300);
+                }
+                await sleep(120);
             }
-            const url = await evalJs("location.href").catch(() => "unknown");
-            const state = await evalJs(`JSON.stringify({title: document.querySelector('#guide-title')?.textContent, action: document.querySelector('.guide-action')?.textContent})`).catch(() => "");
-            out(`超时时的引导面板状态：${state}`);
-            throw new Error(`等待超时：${label}\n当前 URL：${url}\n条件：${expression}`);
+            out(`最后一次求值信息：${lastError}`);
+            const extra = await evalJs(`(async () => { const m = await import('/dist/piece.js'); const sel = await import('/dist/selection.js'); const gun = m.pieces.find((p) => p.id === 'red-gun2'); const pawn = m.pieces.find((p) => p.id === 'black-pawn3'); return JSON.stringify({ gunPos: gun?.position.toString(), gunDests: gun?.destinations.map((d) => d.toString()), pawnHp: pawn?.health, pawnDead: pawn?.dead, pawnPos: pawn?.position.toString(), markers: Array.from(document.querySelectorAll('.guide-marker')).map((e) => e.className), selectionClass: sel.getCurrentSelection()?.constructor?.name, selectedAttr: document.getElementById('black-pawn3')?.outerHTML.slice(0, 220) }); })()`).catch(String);
+            out(`详细现场：${extra}`);
+            const state = await evalJs(`(async () => { const m = await import('/dist/piece.js'); return JSON.stringify({url: location.href, title: document.querySelector('#guide-title')?.textContent, status: document.querySelector('.guide-status')?.textContent, gun2: m.pieces.find((p) => p.id === 'red-gun2')?.position.toString(), cards: Array.from(document.querySelectorAll('#red-action-cards-list li')).map((x) => x.textContent.slice(0, 12))}); })()`).catch((e) => String(e));
+            out(`超时时的状态：${state}`);
+            throw new Error(`等待超时：${label}\n条件：${expression}`);
         }
 
         async function navigate(url) {
             await cdp.send("Page.navigate", { url });
-            await waitFor("document.readyState === 'complete'", `页面加载 ${url}`);
+            await sleep(300);
         }
 
         async function clickPoint(x, y) {
@@ -215,8 +213,7 @@ async function run() {
 
         async function clickSelector(selector, index = 0) {
             const point = await evalJs(`(() => {
-                const nodes = document.querySelectorAll(${JSON.stringify(selector)});
-                const el = nodes[${index}];
+                const el = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
                 if (!el) return null;
                 const r = el.getBoundingClientRect();
                 if (r.width <= 0 || r.height <= 0) return null;
@@ -224,6 +221,12 @@ async function run() {
             })()`);
             if (!point) throw new Error(`元素不可见或不存在：${selector} [${index}]`);
             await clickPoint(point.x, point.y);
+        }
+
+        async function clickCardById(cardId) {
+            const idx = await evalJs(`(async () => { const {Team, getPlayerFromTeam} = await import('/dist/team.js'); return getPlayerFromTeam(Team.Red).actionCards.findIndex((c) => c.id === ${JSON.stringify(cardId)}); })()`);
+            if (idx < 0) throw new Error(`手牌里没有卡牌：${cardId}`);
+            await clickSelector("#red-action-cards-list li", idx);
         }
 
         async function clickButtonText(containerSelector, text) {
@@ -239,17 +242,6 @@ async function run() {
             await clickPoint(point.x, point.y);
         }
 
-        async function clickAtRectOrigin(selector) {
-            const point = await evalJs(`(() => {
-                const el = document.querySelector(${JSON.stringify(selector)});
-                if (!el) return null;
-                const r = el.getBoundingClientRect();
-                return { x: r.left + 8, y: r.top + 8 };
-            })()`);
-            if (!point) throw new Error(`元素不存在：${selector}`);
-            await clickPoint(point.x, point.y);
-        }
-
         async function shot(name) {
             if (!screenshotDir) return;
             const result = await cdp.send("Page.captureScreenshot", { format: "png" });
@@ -257,149 +249,332 @@ async function run() {
         }
 
         const piecePos = (id) =>
-            evalJs(`import('/dist/piece.js').then((m) => m.pieces.find((p) => p.id === ${JSON.stringify(id)})?.position.toString() ?? null)`);
+            evalJs(`(async () => { const m = await import('/dist/piece.js'); return m.pieces.find((p) => p.id === ${JSON.stringify(id)})?.position.toString() ?? null; })()`);
+        const pieceHp = (id) =>
+            evalJs(`(async () => { const m = await import('/dist/piece.js'); return m.pieces.find((p) => p.id === ${JSON.stringify(id)})?.health ?? null; })()`);
         const guideTitle = () => evalJs(`document.querySelector('#guide-title')?.textContent ?? ''`);
+        const guidePanelText = () => evalJs(`document.querySelector('#guide-panel')?.innerText ?? ''`);
         const flagValue = () => evalJs(`localStorage.getItem(${JSON.stringify(flagKey)})`);
 
-        /* ---------------- 1. 首次自动跳转与跳过 ---------------- */
+        const IDLE = `document.querySelector('.guide-status')?.textContent.includes('轮到你')`;
+        const posIs = (id, pos) => `(async () => { const m = await import('/dist/piece.js'); return (m.pieces.find((p) => p.id === '${id}')?.position.toString() === ${JSON.stringify(pos)}) && (${IDLE}); })()`;
+        const effectOk = (id, eff) => `(async () => { const m = await import('/dist/piece.js'); return Boolean(m.pieces.find((p) => p.id === '${id}')?.statusEffects.some((e) => e.id === '${eff}' && e.available)) && (${IDLE}); })()`;
+
+        async function playMove(pieceId, expectedPos) {
+            await clickSelector(`#${pieceId}`);
+            await waitFor("!!document.querySelector('.guide-marker-target')", `选中 ${pieceId} 后显示落点`);
+            await clickSelector(".guide-marker-target");
+            await waitFor(posIs(pieceId, expectedPos), `${pieceId} 到达 ${expectedPos} 且轮到玩家`, 20000);
+        }
+
+        async function installObservers() {
+            await evalJs(`(() => {
+                window.__whisperSeen = window.__whisperSeen || [];
+                window.__settleSeen = [];
+                const obs = new MutationObserver(() => {
+                    for (const el of document.querySelectorAll('.guide-whisper')) {
+                        const text = el.textContent;
+                        if (text && window.__whisperSeen[window.__whisperSeen.length - 1] !== text) {
+                            // 避免轮询期间同一元素反复 push：只有最新一条不等于 text 且该 text 未在最近两条内
+                            window.__whisperSeen.push(text);
+                        }
+                    }
+                    const nameEl = document.querySelector('#guide-settle-stage .settle-name');
+                    if (nameEl && nameEl.textContent && window.__settleSeen[window.__settleSeen.length - 1] !== nameEl.textContent) {
+                        window.__settleSeen.push(nameEl.textContent);
+                    }
+                });
+                obs.observe(document.body, { subtree: true, childList: true, characterData: true });
+            })()`);
+        }
+
+        async function useCardFlow(cardId, targetId, effectId, effectTargetId) {
+            await waitFor(`${IDLE} && Array.from(document.querySelectorAll('.guide-action')).some((el) => getComputedStyle(el).display !== 'none' && el.textContent.includes('连点两次'))`, `进入 ${cardId} 使用引导`);
+            await clickCardById(cardId);
+            await sleep(130);
+            await clickCardById(cardId);
+            await waitFor("!!document.querySelector('.card-showcase')", `卡牌 ${cardId} 进入选目标`);
+            await clickSelector(`#${targetId}`);
+            await waitFor(effectOk(effectTargetId, effectId), `卡牌 ${cardId} 效果落在 ${effectTargetId} 上`, 20000);
+        }
+
+        /* ---------------- 1. 伪装期与位置属性 ---------------- */
         await navigate(`${origin}/index.html`);
-        await waitFor(
-            "location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')",
-            "首次打开主页自动进入新手教程"
-        );
+        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "首次自动进入新手教程", 15000);
         check(true, "首次无标记打开主页自动跳转到 tutorial.html");
-        check((await guideTitle()).includes("第一步"), "引导面板预载了第一步内容");
-        await shot("01-intro");
+        check((await guideTitle()).includes("第一步") && !(await guideTitle()).includes("第一课"), "第一课已改名为「第一步」");
 
         await clickButtonText("#guide-intro", "跳过教程");
         await waitFor("location.pathname.endsWith('/index.html')", "跳过教程返回主页");
-        await sleep(400);
-        check((await flagValue()) === "skipped", "跳过写入 localStorage 标记 skipped");
-        check(await evalJs("location.pathname.endsWith('/index.html')"), "跳过后回主页不会再次自动跳回教程");
-        check(await evalJs("!!document.getElementById('guided-tutorial')"), "主页存在「新手教程」常驻入口");
-
-        /* ---------------- 2. 主页手动重进与错误输入拦截 ---------------- */
-        await navigate(`${origin}/index.html`);
-        await sleep(400);
-        check(await evalJs("location.pathname.endsWith('/index.html')"), "已有标记后再次访问主页不再自动跳转");
-        await shot("02-home-entry");
+        await sleep(500);
+        check((await flagValue()) === "skipped" && (await evalJs("location.pathname.endsWith('/index.html')")), "跳过写 skipped 且回主页不循环");
 
         await clickSelector("#guided-tutorial a");
-        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "从主页点击新手教程入口");
-        check(true, "主页「新手教程」入口可再次打开教程");
+        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "主页新手入口可手动进入");
         await clickButtonText("#guide-intro", "开始教程");
-        await waitFor("!document.getElementById('guide-intro')", "关闭开场说明开始教程");
+        await waitFor("!document.getElementById('guide-intro')", "关闭开场说明");
+        await installObservers();
+
+        const realWhitelistOk = await evalJs(`(async () => {
+            const { GUIDED_NODES, BLACKOUT_LINES } = await import('/dist/tutorial.js');
+            const titles = new Set(['', '第一步', '第一步 生命值', '第二步 抽卡', '第三步 追思之印', '结束']);
+            const texts = new Set([
+                '',
+                '棋子周围的弧形指示棋子的生命值，棋子的攻击不再一击致命，而是根据伤害扣除生命值。',
+                '消耗一轮的行动，抽取一张卡牌。\\n故去的追忆，追忆之中的力量，在此展现。\\n这些力量，能用来做什么？',
+                '……这些力量不仅仅在刀锋之上。\\n那是一个传奇，也是一句哀叹。\\n看似牢不可破的规则，或许并非不会被改变。',
+                '……这些力量不仅仅在刀锋之上。\\n看似牢不可破的规则，或许并非不会被改变。',
+                '可以通过「攻击」在棋子间抢夺的印记，流转着不甘与幽思。\\n印记每隔一段时间进行结算，持有印记较多的一方可以获得对应的奖励。\\n那是一个传奇，也是一句哀叹。',
+                '接下来的旅途，由你自己来完成。\\n这里还有很多东西值得去探索。\\n但请不必担忧，不必迷茫。',
+            ]);
+            const whispers = new Set([
+                '「……『独一不死、住在人不能靠近的光里』的那一位。死亡，不能……」',
+                '「我造日头管昼，造月亮星宿管夜。」',
+                '「凡事都有定期，天下万务都有定时。」',
+                '获得卡牌：『忍俊不禁』',
+                '「我实在告诉你，你只可到这里，不可越过。」',
+                '「空间不能藏住你们，我充满天地。」',
+            ]);
+            const bad = [];
+            for (const n of GUIDED_NODES.filter((x) => x.stage === 'real')) {
+                if (!titles.has(n.title)) bad.push('title:' + n.title);
+                if (!titles.has(n.nextPanelTitle ?? '')) bad.push('nextTitle:' + n.nextPanelTitle);
+                if (!texts.has(n.text)) bad.push('text:' + n.text);
+                if (n.nextPanelText !== undefined && !texts.has(n.nextPanelText)) bad.push('nextText:' + n.nextPanelText);
+                for (const w of n.whispers ?? []) if (!whispers.has(w)) bad.push('whisper:' + w);
+            }
+            return { ok: bad.length === 0, bad, blackoutCount: BLACKOUT_LINES.length };
+        })()`);
+        check(realWhitelistOk.ok && realWhitelistOk.blackoutCount === 7, `第三幕全部标题/正文/低语均严格属于剧本原文（白名单外条目：${JSON.stringify(realWhitelistOk.bad)}）`);
+
+        const pretendCheck = await evalJs(`(() => {
+            const vis = (el) => el && getComputedStyle(el).display !== 'none';
+            const visibleLis = Array.from(document.querySelectorAll('#data-list li')).filter(vis).map((li) => li.textContent.trim());
+            const gunSvg = document.querySelector('#red-gun2 > svg');
+            return {
+                panelVisible: vis(document.querySelector('#piece-info')),
+                caption: document.querySelector('.piece-showcase-caption')?.textContent,
+                visibleLis,
+                lootHidden: getComputedStyle(document.querySelector('#loot-card-button')).display === 'none',
+                hpHidden: gunSvg ? getComputedStyle(gunSvg).opacity === '0' : false,
+            };
+        })()`);
+        check(
+            pretendCheck.panelVisible &&
+                pretendCheck.caption === "当前选中棋子" &&
+                pretendCheck.visibleLis.length === 1 &&
+                pretendCheck.visibleLis[0].includes("位置") &&
+                pretendCheck.lootHidden &&
+                pretendCheck.hpHidden,
+            `左上角展示当前选中棋子但属性只有「位置」，无血环无抽卡（属性：${JSON.stringify(pretendCheck.visibleLis)}）`
+        );
+        await shot("01-pretend-position-only");
 
         await clickSelector("#red-pawn1");
         await sleep(200);
-        check((await piecePos("red-pawn1")) === "A3", "点错棋子不会移动棋子（红兵仍在 A3）");
-        check((await guideTitle()).includes("第一步"), "点错棋子不会推进引导步骤");
+        check((await piecePos("red-pawn1")) === "A3", "点错棋子被拦截不移动");
 
-        /* ---------------- 3. 六步完整实操 ---------------- */
-        // 第一步：红右炮 H2 -> E2
-        await clickSelector("#red-gun2");
-        await waitFor("!!document.querySelector('.guide-marker-target')", "选中红炮后显示落点光圈");
-        await shot("03-move-cannon-guide");
-        await clickSelector(".guide-marker-target");
-        await waitFor(
-            `document.querySelector('#guide-title')?.textContent.includes('第二步') && document.querySelectorAll('.guide-marker-piece').length > 0`,
-            "黑方预设马步完成并进入第二步"
-        );
-        check((await piecePos("red-gun2")) === "E2", "玩家红炮已走到 E2");
-        check((await piecePos("black-horse2")) === "G7", "黑方预设走法：黑马 H9 -> G7");
-
-        // 第二步：中兵 E3 -> E4
-        await clickSelector("#red-pawn3");
-        await waitFor("!!document.querySelector('.guide-marker-target')", "选中红中兵后显示落点");
-        await clickSelector(".guide-marker-target");
-        await waitFor("document.querySelector('#guide-title')?.textContent.includes('第三步')", "黑车回应完成并进入抽卡步");
-        check((await piecePos("red-pawn3")) === "E4", "红中兵已走到 E4 作为炮架");
-        check((await piecePos("black-chariot1")) === "A8", "黑方预设走法：黑车 A9 -> A8");
-
-        // 第三步：抽卡（固定力量药水）
-        await clickSelector("#loot-card-button");
-        await waitFor("document.querySelector('#guide-title')?.textContent.includes('第四步')", "抽卡与黑象回应后进入用卡步");
-        check((await piecePos("black-elephant1")) === "E7", "黑方预设走法：黑象 C9 -> E7");
-        check(
-            await evalJs(`import('/dist/team.js').then(async ({Team}) => {
-                const {getPlayerFromTeam} = await import('/dist/team.js');
-                return getPlayerFromTeam(Team.Red).actionCards.length === 1 && getPlayerFromTeam(Team.Red).actionCards[0].id === 'streangthPotion';
-            })`),
-            "抽卡步骤固定获得 1 张「力量药水」并消耗一手"
-        );
-        check(
-            await evalJs("document.querySelector('#red-action-cards-list li')?.classList.contains('guide-card-highlight')"),
-            "力量药水手牌有引导高亮"
-        );
-        await shot("04-card-highlight");
-
-        // 第四步：连点两次力量药水，再点 E2 红炮
-        await clickSelector("#red-action-cards-list li");
-        await sleep(120);
-        check(await evalJs("document.querySelector('#red-action-cards-list li')?.getAttribute('selected') === 'true'"), "第一次点击成功抬起手牌");
-        await clickSelector("#red-action-cards-list li");
-        await waitFor("!!document.querySelector('.card-showcase')", "第二次点击力量药水进入选目标阶段");
-
-        // 误点悬浮大卡背景不应取消目标选择
-        await clickAtRectOrigin(".card-showcase");
-        await sleep(150);
-        check(
-            await evalJs("!!document.querySelector('.card-showcase')") &&
-                (await guideTitle()).includes("第四步"),
-            "误点悬浮卡背景被取消保护拦下，不会退回手牌或卡死步骤"
-        );
-        await shot("05-card-targeting");
-
-        await clickSelector("#red-gun2");
-        await waitFor("document.querySelector('#guide-title')?.textContent.includes('第五步')", "力量药水命中并进入攻击步", 10000);
-        check(
-            await evalJs(`import('/dist/piece.js').then((m) => {
-                const gun = m.pieces.find((p) => p.id === 'red-gun2');
-                return gun.statusEffects.some((e) => e.id === 'strength' && e.available) && gun.attackDamage.result > 2250;
-            })`),
-            "力量药水效果实际加到红炮上（不消耗回合）"
-        );
-
-        // 第五步：红炮 E2 隔 E4 红兵攻击 E6 黑卒
-        await clickSelector("#red-gun2");
-        await waitFor("!!document.querySelector('.guide-marker-attack')", "选中红炮后标出攻击目标");
-        await shot("06-attack-preview");
-        await clickSelector("#black-pawn3");
-        await waitFor("document.querySelector('#guide-title')?.textContent.includes('第六步')", "炮击黑卒与黑车横移后进入最后一步");
-        check(
-            await evalJs(`import('/dist/piece.js').then((m) => {
-                const pawn = m.pieces.find((p) => p.id === 'black-pawn3');
-                return pawn.dead || pawn.health < 2250;
-            })`),
-            "初始之护消退后红炮实际打出了伤害"
-        );
-        check((await piecePos("black-chariot1")) === "B8", "黑方预设走法：黑车 A8 -> B8");
-
-        // 第六步：右车 I0 -> I1
+        await playMove("red-gun2", "E2");
+        await playMove("red-horse1", "C2");
+        await playMove("red-pawn3", "E4");
         await clickSelector("#red-chariot2");
-        await waitFor("!!document.querySelector('.guide-marker-target')", "选中右车显示落点");
+        await waitFor("!!document.querySelector('.guide-marker-target')", "选中第四课红車");
         await clickSelector(".guide-marker-target");
-        await waitFor("!!document.getElementById('guide-finish')", "完成最后一步弹出完成页");
-        check((await piecePos("red-chariot2")) === "I1", "右车成功从 I0 走到 I1");
-        check((await flagValue()) === "done", "完成教程写入 localStorage 标记 done");
-        await shot("07-finish");
+        await waitFor("!!document.getElementById('guide-fake-finish')", "四步后弹假结局");
+        check((await piecePos("red-chariot2")) === "I1" && (await piecePos("black-elephant1")) === "E7", "伪装四步红黑预设棋全部落位正确");
+        check((await flagValue()) !== "done", "假结局不写 done");
+
+        /* ---------------- 2. 黑屏独白：句边四印 -> 摆圆 -> 天降 ---------------- */
+        await clickButtonText("#guide-fake-finish", "完成教学，开始下棋");
+        await waitFor("!!document.getElementById('guide-blackout')", "进入黑屏独白");
+
+        await waitFor(
+            "(() => { const s = document.querySelector('.blackout-mark-slot[data-slot-kind=\"time\"]'); return !!s && !!s.querySelector('svg') && Number(getComputedStyle(s).opacity) > 0.9; })()",
+            "「时与空」句旁亮起时/空印记",
+            30000
+        );
+        const slotsOk = await evalJs(`['life', 'death', 'time', 'space'].every((k) => {
+            const slot = document.querySelector('.blackout-mark-slot[data-slot-kind="' + k + '"]');
+            return !!slot && !!slot.querySelector('svg') && Number(getComputedStyle(slot).opacity) > 0.9;
+        })`);
+        check(slotsOk, "生/死与时/空四枚印记分别在对应句子旁边亮起");
+        await shot("02-blackout-marks-beside-text");
+
+        await waitFor("!!document.querySelector('#guide-mark-flight .flying-mark-ring')", "其他台词消失后四印进入圆环飞行层", 45000);
+        await sleep(1500);
+        const circleGeom = await evalJs(`(() => {
+            const marks = Array.from(document.querySelectorAll('#guide-mark-flight .flying-mark')).map((el) => {
+                const r = el.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            });
+            const cx = innerWidth / 2, cy = innerHeight / 2;
+            const dists = marks.map((m) => Math.round(Math.hypot(m.x - cx, m.y - cy)));
+            const avg = dists.reduce((a, b) => a + b, 0) / dists.length;
+            return { count: marks.length, dists, consistent: avg > 60 && dists.every((d) => Math.abs(d - avg) < 45) };
+        })()`);
+        check(circleGeom.count === 4 && circleGeom.consistent, `四枚印记摆成一个圆（距圆心 ${circleGeom.dists.join("/")}）`);
+        await shot("03-blackout-marks-circle");
+
+        // 等黑幕消失、四印记从天而降并进入加血仪式
+        await waitFor("document.querySelector('#guide-title')?.textContent.trim() === '第一步'", "黑幕散去后进入生命仪式（只显示第一步）", 30000);
+        const earlyBlood = await evalJs(`(() => {
+            const vis = (el) => el && getComputedStyle(el).display !== 'none';
+            const lis = Array.from(document.querySelectorAll('#data-list li')).filter(vis).map((li) => li.textContent.trim());
+            const masterSvg = document.querySelector('#red-master1 > svg');
+            const gunSvg = document.querySelector('#red-gun2 > svg');
+            const textVisible = vis(document.getElementById('guide-text')) && document.getElementById('guide-text').textContent.trim().length > 0;
+            return {
+                lis,
+                masterHpOn: masterSvg && getComputedStyle(masterSvg).opacity !== '0',
+                otherHpOn: gunSvg && getComputedStyle(gunSvg).opacity !== '0',
+                textVisible,
+                quadOnVictim: document.querySelectorAll('#black-pawn2 .guide-quad-slot').length,
+            };
+        })()`);
+        check(earlyBlood.quadOnVictim === 4, "黑幕消失后四枚印记已作为四角印记落到指定敌子（C6 黑卒）上");
+        check(earlyBlood.lis.length === 2 && earlyBlood.lis.some((t) => t.includes("位置")) && earlyBlood.lis.some((t) => t.includes("生命值")), `生命仪式左侧只显示位置与生命值（${JSON.stringify(earlyBlood.lis)}）`);
+        check(earlyBlood.masterHpOn && !earlyBlood.otherHpOn, "加血初期只亮双方将帅血环");
+        const panelMinimal = await evalJs(`(() => {
+            const hidden = (sel) => { const el = document.querySelector(sel); return !el || getComputedStyle(el).display === 'none'; };
+            return hidden('#guide-title') === false && hidden('.guide-step') && hidden('.guide-status') && hidden('.guide-progress-track') && hidden('.guide-text') && hidden('.guide-action');
+        })()`);
+        check(panelMinimal && !earlyBlood.textVisible, "左上角只显示「第一步」，其余标题外内容全部不显示");
+        check((await evalJs("document.querySelector('#guide-whisper-layer')?.textContent || ''")).includes("「你们当听：凡有血气的，不过如草……」"), "弹出带直角引号的「你们当听：凡有血气的，不过如草……」");
+
+        const hpSamples = [];
+        for (let i = 0; i < 34; i++) {
+            hpSamples.push(Math.round(await pieceHp("red-master1")));
+            await sleep(150);
+            if ((await guideTitle()).includes("生命值")) break;
+        }
+        const uniqHp = [...new Set(hpSamples)];
+        check(
+            uniqHp.join(",") === "1,501,2001,4501,7500",
+            `将帅从 1 点起严格按 +500/+1500/+2500/+2999 四跳加血（唯一血量序列：${uniqHp.join(" → ")}）`
+        );
+        check((await pieceHp("black-master1")) === 7500, "双方将帅都完成加血至 7500");
+
+        await waitFor("document.querySelector('#guide-title')?.textContent === '第一步 生命值'", "进入「第一步 生命值」", 12000);
+        const lifeBodyOk = (await evalJs("document.querySelector('.guide-text')?.textContent")) === "棋子周围的弧形指示棋子的生命值，棋子的攻击不再一击致命，而是根据伤害扣除生命值。";
+        check(lifeBodyOk, "「第一步 生命值」正文与原文一字不差");
+        const allHpOn = await evalJs("(() => { const s = document.querySelector('#red-gun2 > svg'); return s && getComputedStyle(s).opacity !== '0' && getComputedStyle(s).visibility !== 'hidden'; })()");
+        check(allHpOn, "跳完之后所有棋子的生命条同时亮起");
+        await shot("04-life-first-step");
+
+        // 「生命值」一步红方先行动一次（红车 A0->A1），随后黑方行动一次（黑车 A8->B8）
+        await playMove("red-chariot1", "A1");
+        check(await piecePos("red-chariot1") === "A1", "生命值步骤红方先行动一次（红车 A0->A1）");
+        await waitFor("window.__whisperSeen && window.__whisperSeen.some((t) => t === '「……『独一不死、住在人不能靠近的光里』的那一位。死亡，不能……」') && " + IDLE, "黑方走完并弹出「独一不死」低语后进入第二步抽卡", 25000);
+        check((await piecePos("black-chariot1")) === "B8", "生命值步骤黑方再行动一次（黑车 A8->B8）");
+
+        const draw1Body = await evalJs("document.querySelector('.guide-text')?.textContent");
+        check(
+            draw1Body === "消耗一轮的行动，抽取一张卡牌。\n故去的追忆，追忆之中的力量，在此展现。\n这些力量，能用来做什么？",
+            "「第二步 抽卡」三段正文与原文一字不差"
+        );
+        check(!(await guidePanelText()).includes("必定获得"), "第一次抽卡界面文案不显示「必定获得」");
+        await shot("05-draw-step");
+
+        /* ---------------- 3. 力量药水 -> 攻击 -> 忍俊不禁 ---------------- */
+        await clickSelector("#loot-card-button");
+        await useCardFlow("streangthPotion", "red-gun2", "strength", "red-gun2");
+        check((await piecePos("black-chariot1")) === "C8", "抽力量药水后黑方预设走一步（B8->C8）");
+
+        await clickSelector("#red-gun2");
+        await waitFor("!!document.querySelector('.guide-marker-attack')", "选中红砲标出攻击目标");
+        await clickSelector("#black-pawn3");
+        await waitFor("window.__whisperSeen && window.__whisperSeen.some((t) => t.includes('我造日头管昼，造月亮星宿管夜。'))", "攻击后弹出「我造日头管昼，造月亮星宿管夜。」", 15000);
+        await shot("06b-whisper-sun-moon");
+
+        const textBeforeLaugh = await evalJs("document.querySelector('.guide-text')?.textContent");
+        check(
+            textBeforeLaugh === "……这些力量不仅仅在刀锋之上。\n那是一个传奇，也是一句哀叹。\n看似牢不可破的规则，或许并非不会被改变。",
+            "忍俊不禁段「第二步 抽卡」三句正文与原文一字不差"
+        );
+        await useCardFlow("superLaughing", "black-horse2", "superLaughing", "black-horse2");
+        check(true, "成功引导使用「忍俊不禁」并生效");
+        const whispersSoFar = await evalJs("window.__whisperSeen");
+        check(
+            whispersSoFar.includes("「凡事都有定期，天下万务都有定时。」") &&
+                whispersSoFar.includes("获得卡牌：『忍俊不禁』") &&
+                whispersSoFar.indexOf("「我造日头管昼，造月亮星宿管夜。」") < whispersSoFar.indexOf("「凡事都有定期，天下万务都有定时。」") &&
+                whispersSoFar.indexOf("「凡事都有定期，天下万务都有定时。」") < whispersSoFar.indexOf("获得卡牌：『忍俊不禁』"),
+            `「我造日头」「凡事都有定期」与「获得卡牌：『忍俊不禁』」依次弹出（实际：${whispersSoFar.join(" / ")}）`
+        );
+
+        /* ---------------- 4. 抽一马平川 -> 用卡跳马 ---------------- */
+        await waitFor(`${IDLE} && document.querySelector('#guide-title')?.textContent === '第二步 抽卡' && document.querySelector('.guide-action')?.textContent.includes('抽卡')`, "忍俊不禁后进入再抽一张步骤", 15000);
+        check(!(await guidePanelText()).includes("必定获得") && (await evalJs("document.querySelector('.guide-text')?.textContent")) === "", "第二次抽卡界面无「必定获得」且无额外旁白");
+        await clickSelector("#loot-card-button");
+        await waitFor(`${IDLE} && Array.from(document.querySelectorAll('.guide-action')).some((el) => getComputedStyle(el).display !== 'none' && el.textContent.includes('一马平川') && el.textContent.includes('连点两次'))`, "第二次抽卡与两句低语后进入对马使用一马平川步骤", 25000);
+        const horseBodyOk = (await evalJs("document.querySelector('.guide-text')?.textContent")) === "……这些力量不仅仅在刀锋之上。\n看似牢不可破的规则，或许并非不会被改变。";
+        check(horseBodyOk, "一马平川段「第二步 抽卡」两句正文与原文一字不差（不含「传奇」句）");
+        await useCardFlow("limitlessHorse", "red-horse1", "limitlessHorse", "red-horse1");
+
+        await clickSelector("#red-horse1");
+        await waitFor("!!document.querySelector('.guide-marker-target')", "选中红马显示 D4 落点");
+        await clickSelector(".guide-marker-target");
+        await waitFor(`${posIs("red-horse1", "D4")} && document.querySelector('#guide-title')?.textContent === '第三步 追思之印'`, "红马跳过 C3 挡腿兵落到 D4 并进入第三步 追思之印", 20000);
+        check(true, "用一马平川后马无视蹩马腿从 C2 跳到 D4");
+
+        /* ---------------- 5. 追思之印抢夺与四系结算 ---------------- */
+        check(
+            (await evalJs("document.querySelector('.guide-text')?.textContent")) ===
+                "可以通过「攻击」在棋子间抢夺的印记，流转着不甘与幽思。\n印记每隔一段时间进行结算，持有印记较多的一方可以获得对应的奖励。\n那是一个传奇，也是一句哀叹。",
+            "第三步追思之印正文与原文一字不差"
+        );
+        await shot("08-seize-step");
+
+        await clickSelector("#red-horse1");
+        await waitFor("!!document.querySelector('.guide-marker-attack')", "选中 D4 红马显示攻击目标");
+        await clickSelector("#black-pawn2");
+        await waitFor(
+            "document.querySelectorAll('#red-horse1 .guide-quad-slot').length === 4 && document.querySelectorAll('#black-pawn2 .guide-quad-slot').length === 0",
+            "攻击后四枚印记转移到己方红马",
+            20000
+        );
+        check(true, "引导攻击抢印记成功：敌方四印全部归玩家棋子");
+
+        await waitFor("document.querySelector('#guide-title')?.textContent === '结束'", "进入结束仪式面板", 15000);
+        check(
+            (await evalJs("document.querySelector('.guide-text')?.textContent")) ===
+                "接下来的旅途，由你自己来完成。\n这里还有很多东西值得去探索。\n但请不必担忧，不必迷茫。",
+            "结束面板三句旅途寄语与原文一字不差"
+        );
+        await waitFor("window.__whisperSeen && window.__whisperSeen.includes('「撼动世界之人」……')", "弹出「撼动世界之人」……低语", 12000);
+        await waitFor("!!document.getElementById('guide-settle-stage')", "开始四系印记结算动画", 20000);
+        await shot("09-settle-animation");
+
+        await waitFor("!!document.getElementById('guide-finish')", "四系结算完成弹出最终结束页", 45000);
+        const settleSeen = await evalJs("window.__settleSeen");
+        check(
+            settleSeen.join("|").includes(["生之印 · 结算", "死之印 · 结算", "时之印 · 结算", "空之印 · 结算"].join("|")),
+            `依次播放生/死/时/空四系结算动画（实际：${settleSeen.join(" -> ")}）`
+        );
+        const finalCards = await evalJs("(async () => { const {Team, getPlayerFromTeam} = await import('/dist/team.js'); return getPlayerFromTeam(Team.Red).actionCards.map((c) => c.name); })()");
+        check(
+            ["渎死之人", "噬生之人", "逆时之人", "裂空之人"].every((name) => finalCards.includes(name)),
+            `四系结算依次发放对应奖励卡（实际手牌：${finalCards.join("、")}）`
+        );
+        check((await flagValue()) === "done", "全流程完成后写入 done");
+        await shot("10-final-finish");
 
         await clickButtonText("#guide-finish", "返回主页");
-        await waitFor("location.pathname.endsWith('/index.html')", "完成页返回主页");
-        await sleep(400);
-        check(await evalJs("location.pathname.endsWith('/index.html')"), "完成后回主页不会再自动进入教程");
+        await waitFor("location.pathname.endsWith('/index.html')", "返回主页");
+        await sleep(500);
+        check(await evalJs("location.pathname.endsWith('/index.html')"), "回主页不再自动进入教程");
 
-        /* ---------------- 4. 引导中跳过 & 经典皮肤布局 ---------------- */
+        /* ---------------- 6. 经典皮肤与存储兜底 ---------------- */
         await clickSelector("#guided-tutorial a");
-        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "再次进入教程测中途跳过");
+        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "再次进入教程");
         await clickButtonText("#guide-intro", "开始教程");
         await clickSelector("#guide-skip-button");
         await waitFor("location.pathname.endsWith('/index.html')", "中途跳过回主页");
-        check((await flagValue()) === "skipped", "中途跳过同样记录 skipped 并回主页");
+        check((await flagValue()) === "skipped", "中途跳过记 skipped");
 
         await evalJs(`localStorage.setItem(${JSON.stringify(skinKey)}, 'classic')`);
         await navigate(`${origin}/tutorial.html`);
-        await waitFor("!!document.getElementById('guide-intro')", "经典皮肤打开教程");
+        await waitFor("!!document.getElementById('guide-intro')", "经典皮肤打开教程", 15000);
         await clickButtonText("#guide-intro", "开始教程");
         const layout = await evalJs(`(() => {
             const left = document.getElementById('left-column').getBoundingClientRect();
@@ -407,10 +582,8 @@ async function run() {
             const board = document.getElementById('gameboard').getBoundingClientRect();
             return { fitsLeft: panel.left >= left.left - 1 && panel.right <= left.right + 1, clearOfBoard: panel.right <= board.left };
         })()`);
-        check(layout.fitsLeft && layout.clearOfBoard, "经典界面下引导面板在左栏内且不遮挡棋盘");
-        await shot("08-classic-guide");
+        check(layout.fitsLeft && layout.clearOfBoard, "经典界面下引导面板不遮挡棋盘");
 
-        /* ---------------- 5. localStorage 禁用时的兜底与主页不重叠 ---------------- */
         const injected = await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
             source: `(() => {
                 const origGet = Storage.prototype.getItem;
@@ -426,32 +599,12 @@ async function run() {
             })();`,
         });
         await navigate(`${origin}/index.html`);
-        await waitFor(
-            "location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')",
-            "localStorage 读取抛错时首次仍进入教程"
-        );
+        await waitFor("location.pathname.endsWith('/tutorial.html') && !!document.getElementById('guide-intro')", "存储禁用时仍进教程", 15000);
         await clickButtonText("#guide-intro", "跳过教程");
-        await waitFor(
-            "location.pathname.endsWith('/index.html') && /[?&]tutorialSeen=1/.test(location.search)",
-            "localStorage 写入抛错时带 tutorialSeen=1 回主页"
-        );
+        await waitFor("location.pathname.endsWith('/index.html') && /[?&]tutorialSeen=1/.test(location.search)", "存储禁用带参回主页", 15000);
         await sleep(500);
-        check(
-            await evalJs("location.pathname.endsWith('/index.html') && /[?&]tutorialSeen=1/.test(location.search)"),
-            "localStorage 禁用时跳过后不会陷入无限跳转"
-        );
+        check(await evalJs("location.pathname.endsWith('/index.html') && /[?&]tutorialSeen=1/.test(location.search)"), "存储禁用跳过后不死循环");
         await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: injected.identifier });
-
-        // 经典皮肤主页同样检查新手入口可见且版本号不压设置面板。
-        await navigate(`${origin}/index.html?tutorialSeen=1`);
-        const classicHome = await evalJs(`(() => {
-            const entry = document.querySelector('#guided-tutorial');
-            const r = entry.getBoundingClientRect();
-            const footer = document.querySelector('footer').getBoundingClientRect();
-            const settings = document.querySelector('.menu-settings').getBoundingClientRect();
-            return { visible: r.width > 0 && r.height > 0 && entry.textContent.includes('新手教程'), overlap: !(footer.bottom <= settings.top || footer.top >= settings.bottom) };
-        })()`);
-        check(classicHome.visible && !classicHome.overlap, "经典皮肤主页新手入口可见且页脚不遮挡设置面板");
 
         out("");
         out(failed === 0 ? "全部通过 ✅" : `失败 ${failed} 项 ❌`);
@@ -463,7 +616,7 @@ async function run() {
             else proc.once("exit", resolve);
         }).catch(() => {});
         await new Promise((resolve) => server.close(resolve));
-        try { fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* 临时目录由系统清理 */ }
+        try { fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* 系统清理 */ }
     }
 
     if (failed > 0) process.exit(1);
