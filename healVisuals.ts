@@ -12,6 +12,7 @@
 
 import { isDamageNumbersSuppressed } from "./damage.js";
 import { isLowPerformanceMode } from "./lowPerf.js";
+import { resolveNumberDuration } from "./uiSkin.js";
 import type { Piece } from "./piece.js";
 
 export type HealLinkKind = "heal" | "drain";
@@ -47,7 +48,9 @@ export function showHealNumberAt(
     const effectElement = document.createElement("div");
     effectElement.innerText = `+${Math.round(amount)}`;
     effectElement.className = "damage-effect heal-number-effect";
-    effectElement.style.animation = `damage-number ${lastTime}ms ease-out`;
+    // 新版界面下回血飘字同样停留更久（经典界面仍为传入的原始时长）
+    const duration = resolveNumberDuration(lastTime);
+    effectElement.style.animation = `damage-number ${duration}ms ease-out`;
     effectElement.style.color = HEAL_NUMBER_COLOR;
     effectElement.style.fontSize = "1.2em"; // 普通伤害数字为 1.6em
     effectElement.style.fontWeight = "bold";
@@ -55,7 +58,7 @@ export function showHealNumberAt(
 
     setTimeout(() => {
         if (effectElement.parentElement === parent) parent.removeChild(effectElement);
-    }, Math.max(20, lastTime - 20));
+    }, Math.max(20, duration - 20));
 
     parent.appendChild(effectElement);
     effectElement.style.left = `${screenX - effectElement.offsetWidth / 2}px`;

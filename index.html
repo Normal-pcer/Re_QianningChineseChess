@@ -3,50 +3,129 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>千宁中国象棋</title>
+    <script>
+        // 界面皮肤：默认新版界面（ui-refined）；只有显式选了「经典」才退回原版外观。
+        // 键名与 uiSkin.ts 的 UI_SKIN_STORAGE_KEY 保持一致，在样式加载前执行避免首屏闪烁。
+        (function () {
+            try {
+                if (localStorage.getItem("qianning.uiSkin.v1") !== "classic") {
+                    document.documentElement.classList.add("ui-refined");
+                }
+            } catch (e) {
+                document.documentElement.classList.add("ui-refined");
+            }
+        })();
+    </script>
+    <script>
+        // 首次启动自动进入新手互动教程；跳过或完成后会写入标记，不再自动跳转。
+        // 存储不可用时用 ?tutorialSeen=1 兜底，避免「跳过 -> 回主页 -> 又跳回教程」死循环。
+        (function () {
+            var KEY = "qianning.guidedTutorial.v1";
+            var search = window.location.search || "";
+            if (/[?&]tutorialSeen=1(?:&|$)/.test(search)) return;
+            try {
+                if (localStorage.getItem(KEY)) return;
+            } catch (e) {
+                // localStorage 被禁用时仍尝试进入教程，跳过时会带 tutorialSeen=1 回来。
+            }
+            window.location.replace("tutorial.html");
+        })();
+    </script>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="skin.css">
 </head>
 
 <body>
     <div id="game-container">
-        <div id="title">
-            <h1>千宁中国象棋 <sup>抽卡版</sup> </h1>
+        <div class="hero">
+            <div class="hero-emblem" aria-hidden="true">
+                <span class="emblem-ring"></span>
+                <span class="emblem-piece emblem-red">帥</span>
+                <span class="emblem-piece emblem-black">將</span>
+            </div>
+            <div id="title">
+                <p class="title-eyebrow">QIANNING XIANGQI</p>
+                <h1>千宁中国象棋 <sup>抽卡版</sup> </h1>
+                <p class="title-sub">落子成局 · 以卡改命 · 同屏对战</p>
+            </div>
         </div>
         <div id="menu">
-            <ul>
-                <li>
-                    <div id="singleplayer" class="entry deprecated">
-                        <a href="ai.html" style="color: #888;">人机对战（已弃用）</a>
+            <ul class="menu-list">
+                <li class="menu-item-ai">
+                    <div id="singleplayer" class="entry deprecated entry-secondary">
+                        <a href="ai.html" style="color: #888;">
+                            <span class="entry-seal" aria-hidden="true">机</span>
+                            <span class="entry-text">
+                                <span class="entry-name">人机对战（已弃用）</span>
+                                <span class="entry-desc">与 AI 对弈 · 仅保留旧版入口</span>
+                            </span>
+                            <span class="entry-arrow" aria-hidden="true">→</span>
+                        </a>
                     </div>
                 </li>
-                <li>
-                    <div id="multiplayer" class="entry">
-                        <a href="multiplayer.html">多人游戏</a>
+                <li class="menu-item-multi">
+                    <div id="multiplayer" class="entry entry-primary">
+                        <a href="multiplayer.html">
+                            <span class="entry-seal" aria-hidden="true">弈</span>
+                            <span class="entry-text">
+                                <span class="entry-name">多人游戏</span>
+                                <span class="entry-desc">同屏双人对战 · 标准规则与实验模式</span>
+                            </span>
+                            <span class="entry-arrow" aria-hidden="true">→</span>
+                        </a>
+                    </div>
+                </li>
+                <li class="menu-item-tutorial">
+                    <div id="guided-tutorial" class="entry entry-secondary entry-tutorial">
+                        <a href="tutorial.html">
+                            <span class="entry-seal" aria-hidden="true">引</span>
+                            <span class="entry-text">
+                                <span class="entry-name">新手教程</span>
+                                <span class="entry-desc">互动实操引导 · 熟悉走子、抽卡与技能卡</span>
+                            </span>
+                            <span class="entry-arrow" aria-hidden="true">→</span>
+                        </a>
                     </div>
                 </li>
             </ul>
-            <div id="experimental-option" class="experimental-option">
-                <label for="experimental-toggle">
-                    <input type="checkbox" id="experimental-toggle" />
-                    <span>实验性功能</span>
-                </label>
-            </div>
-            <div id="low-perf-option" class="experimental-option low-perf-option">
-                <label for="low-perf-toggle">
-                    <input type="checkbox" id="low-perf-toggle" />
-                    <span>低性能模式</span>
-                </label>
+            <div class="menu-settings">
+                <div class="menu-settings-title">对局设置 <small>SETTINGS</small></div>
+                <div id="experimental-option" class="experimental-option">
+                    <label for="experimental-toggle">
+                        <input type="checkbox" id="experimental-toggle" />
+                        <span class="option-label">实验性功能</span>
+                        <em class="option-hint">逆时 / 裂空 / 四象印记</em>
+                    </label>
+                </div>
+                <div id="low-perf-option" class="experimental-option low-perf-option">
+                    <label for="low-perf-toggle">
+                        <input type="checkbox" id="low-perf-toggle" />
+                        <span class="option-label">低性能模式</span>
+                        <em class="option-hint">关闭动效，保留规则</em>
+                    </label>
+                </div>
+                <div id="classic-ui-option" class="experimental-option classic-ui-option">
+                    <label for="classic-ui-toggle">
+                        <input type="checkbox" id="classic-ui-toggle" />
+                        <span class="option-label">经典界面</span>
+                        <em class="option-hint">恢复原版外观</em>
+                    </label>
+                </div>
             </div>
         </div>
     </div>
     <footer>
-        <span id="version-info">Latest built at: 2026-12-28 23:21:56</span>
+        <span id="version-info">Latest built at: 2027-01-01 20:01:19</span>
     </footer>
     <script>
         // 实验性功能开关：键名与 experimental.ts 的 EXPERIMENTAL_STORAGE_KEY 保持一致
         var EXPERIMENTAL_KEY = "qianning.experimental.v1";
         // 低性能模式开关：键名与 lowPerf.ts 的 LOW_PERF_STORAGE_KEY 保持一致（彼此独立）
         var LOW_PERF_KEY = "qianning.lowPerf.v1";
+        // 界面皮肤开关：键名与 uiSkin.ts 的 UI_SKIN_STORAGE_KEY 保持一致
+        var UI_SKIN_KEY = "qianning.uiSkin.v1";
         window.onload = function () {
             document.getElementById("game-container").style.display = "block";
 
@@ -63,6 +142,28 @@
                         else localStorage.removeItem(LOW_PERF_KEY);
                     } catch (e) {
                         // 无痕模式等禁用 localStorage 的环境下，仅本次勾选不影响存储
+                    }
+                });
+            }
+
+            // 经典界面：勾选后立即切回原版外观；取消勾选恢复新版界面
+            var classicToggle = document.getElementById("classic-ui-toggle");
+            if (classicToggle) {
+                var classicOn = false;
+                try {
+                    classicOn = localStorage.getItem(UI_SKIN_KEY) === "classic";
+                } catch (e) {
+                    classicOn = false;
+                }
+                classicToggle.checked = classicOn;
+                document.documentElement.classList.toggle("ui-refined", !classicOn);
+                classicToggle.addEventListener("change", function () {
+                    document.documentElement.classList.toggle("ui-refined", !classicToggle.checked);
+                    try {
+                        if (classicToggle.checked) localStorage.setItem(UI_SKIN_KEY, "classic");
+                        else localStorage.removeItem(UI_SKIN_KEY);
+                    } catch (e) {
+                        // 无痕模式等禁用 localStorage 的环境下，仅本次切换生效
                     }
                 });
             }

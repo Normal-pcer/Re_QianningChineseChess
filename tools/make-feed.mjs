@@ -9,7 +9,15 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 
 const BASE = "https://normal-pcer.github.io/Re_QianningChineseChess/updates/";
-const RUNTIME_FILES = ["index.html", "ai.html", "multiplayer.html", "style.css", "gameboard.png"];
+const RUNTIME_FILES = [
+  "index.html",
+  "ai.html",
+  "multiplayer.html",
+  "tutorial.html",
+  "style.css",
+  "skin.css",
+  "gameboard.png",
+];
 
 const version = process.argv[2];
 const notes = process.argv[3] || "";
@@ -76,7 +84,7 @@ const manifest = {
   base: BASE,
   latest: version,
   payloads,
-  notes: notes || `载荷 ${version}（${jsCount} 个 js + 5 个静态文件）`,
+  notes: notes || `载荷 ${version}（${jsCount} 个 js + ${RUNTIME_FILES.length} 个静态文件）`,
   minShell: "0.1.0",
 };
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");

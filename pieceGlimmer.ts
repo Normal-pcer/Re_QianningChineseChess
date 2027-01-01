@@ -318,6 +318,14 @@ interface LayerState {
 const activeLayers = new Map<HTMLElement, LayerState>();
 let rafId: number | null = null;
 let lastFrameTime = 0;
+let lastDrawTime = 0;
+/**
+ * 浮光画布的最小重绘间隔（毫秒）。
+ * 每枚带状态的棋子各有一块 canvas，开局「初始之护」会让 30 多块画布同时存在；
+ * 若每个 rAF 都重绘，在 120Hz 高刷屏上每帧要跑 30 多次 2D 绘制，主线程会被占满。
+ * 浮光只是棋子边缘的柔光，限制到约 30fps 重绘肉眼看不出差别，开销降到 1/4。
+ */
+const GLIMMER_FRAME_INTERVAL = 28;
 
 function angDist(a: number, b: number): number {
     const d = Math.abs(a - b) % (Math.PI * 2);
@@ -539,8 +547,18 @@ function frame(now: number) {
         rafId = null;
         return;
     }
+    if (activeLayers.size === 0) {
+        rafId = null;
+        return;
+    }
+    if (now - lastDrawTime < GLIMMER_FRAME_INTERVAL) {
+        rafId = requestAnimationFrame(frame);
+        return;
+    }
+    // 跳过的帧会累计到 dt 里，波浪流速与原来一致。
     const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
     lastFrameTime = now;
+    lastDrawTime = now;
 
     for (const [layerEl, state] of activeLayers) {
         if (!layerEl.isConnected) {

@@ -6,6 +6,7 @@ import { DamageType } from "./damageType.js";
 import { DamageTrigger, TriggerManager } from "./trigger.js";
 import { runDamageAppliedHooks } from "./damageEvents.js";
 import type { StatusEffect } from "./effect.js";
+import { resolveNumberDuration } from "./uiSkin.js";
 
 /** 演出期间暂停即时飘字，改由演出在合适的时机调用 showDamageNumberAt 补播。 */
 let damageNumbersSuppressed = false;
@@ -36,8 +37,11 @@ export function showDamageNumberAt(
     if (!parent) return;
     let effectElement = document.createElement("div");
     effectElement.innerText = `${Math.round(amount)}`;
-    effectElement.className = `damage-effect ${isCritical ? "critical-damage-effect" : ""}`;
-    effectElement.style.animation = `damage-number ${lastTime}ms ease-out`;
+    const teamClass = sourceTeam === Team.Red ? "damage-effect-red" : "damage-effect-black";
+    effectElement.className = `damage-effect ${teamClass}${isCritical ? " critical-damage-effect" : ""}`;
+    // 新版界面下飘字停留更久（经典界面仍为传入的原始时长）
+    const duration = resolveNumberDuration(lastTime);
+    effectElement.style.animation = `damage-number ${duration}ms ease-out`;
     if (sourceTeam === Team.Red) {
         effectElement.style.color = "red";
         effectElement.style.textShadow = "0 0 3px aqua";
@@ -47,7 +51,7 @@ export function showDamageNumberAt(
     }
     setTimeout(() => {
         if (effectElement.parentElement === parent) parent.removeChild(effectElement);
-    }, lastTime - 20); // 提前20ms，防止来不及删
+    }, Math.max(20, duration - 20)); // 提前20ms，防止来不及删
 
     parent.appendChild(effectElement);
     let realWidth = effectElement.offsetWidth;

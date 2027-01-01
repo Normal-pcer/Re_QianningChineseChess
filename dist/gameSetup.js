@@ -29,6 +29,7 @@ import { LifeMarkTrigger } from "./lifeMark.js";
 import { initTutorialUI } from "./tutorials.js";
 import { ensureCrackCardTicker } from "./cardVisuals.js";
 import { initLowPerformanceMode, isLowPerformanceMode, onLowPerformanceModeChange, setLowPerformanceMode, } from "./lowPerf.js";
+import { getUiSkin, initUiSkin, onUiSkinChange, toggleUiSkin, } from "./uiSkin.js";
 import { renderWorld } from "./round.js";
 // 副作用导入：注册实验规则的两张特殊卡、状态效果与伤害钩子。
 import "./desecration.js";
@@ -193,6 +194,27 @@ function bindLowPerfToggle() {
             renderWorld();
     });
 }
+let classicUiBound = false;
+/** 绑定对局内「经典界面」快捷开关；只切换外观，不动规则、布局尺寸与特效逻辑。 */
+function bindClassicUiToggle() {
+    if (classicUiBound)
+        return;
+    classicUiBound = true;
+    initUiSkin();
+    const button = document.getElementById("classic-ui-toggle");
+    if (!button)
+        return;
+    const syncLabel = () => {
+        const classic = getUiSkin() === "classic";
+        button.textContent = classic ? "经典：开" : "经典：关";
+        button.setAttribute("aria-pressed", classic ? "true" : "false");
+    };
+    syncLabel();
+    button.onclick = () => {
+        toggleUiSkin();
+    };
+    onUiSkinChange((_skin) => syncLabel());
+}
 /**
  * 建立一局新对局。
  * 调用前应当先初始化选子系统（Selection.setCurrentSelection）。
@@ -201,6 +223,7 @@ export function setupGame(options = {}) {
     // 左下角的教程入口。必须尽早建立，否则首次解锁时弹窗无处可弹。
     initTutorialUI();
     bindLowPerfToggle();
+    bindClassicUiToggle();
     putPieces(); // 放置棋子
     Position._calculateGameboardSize();
     if (options.onBoardClick)

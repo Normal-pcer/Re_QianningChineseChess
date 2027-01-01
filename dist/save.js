@@ -80,7 +80,7 @@ export function getRecallBlockMessage() {
     return null;
 }
 /** 用一份快照整体替换当前世界，然后做运行时收尾与整体重绘（不结算回合规则）。 */
-function installWorld(snapshot) {
+export function installWorld(snapshot) {
     const next = worldFromData(snapshot);
     replaceWorld(next);
     resetGeneratorFromWorld();

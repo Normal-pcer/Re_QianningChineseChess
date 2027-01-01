@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>千宁中国象棋 - 联机对战</title>
+        <script>
+            // 界面皮肤：默认新版界面（ui-refined）；只有显式选了「经典」才退回原版外观。
+            // 键名与 uiSkin.ts 的 UI_SKIN_STORAGE_KEY 保持一致，在样式加载前执行避免首屏闪烁。
+            (function () {
+                try {
+                    if (localStorage.getItem("qianning.uiSkin.v1") !== "classic") {
+                        document.documentElement.classList.add("ui-refined");
+                    }
+                } catch (e) {
+                    document.documentElement.classList.add("ui-refined");
+                }
+            })();
+        </script>
+        <link rel="stylesheet" href="style.css" />
+        <link rel="stylesheet" href="skin.css" />
+        <style>
+            .piece svg {
+                position: absolute;
+                top: 0;
+                left: 0;
+            }
+            /* 联机状态栏：座位 / 轮到谁 / 对手是否在线 */
+            #online-status {
+                margin: 8px 12px 4px;
+                padding: 8px 10px;
+                border: 2px solid #334155;
+                border-radius: 8px;
+                background: #f8fafc;
+                color: #0f172a;
+                font-size: 0.9em;
+                line-height: 1.6;
+                text-align: left;
+            }
+            #online-status .online-seat {
+                font-weight: bold;
+            }
+            #online-status .online-seat.red {
+                color: #b91c1c;
+            }
+            #online-status .online-seat.black {
+                color: #111827;
+            }
+            #online-status .online-turn.mine {
+                color: #166534;
+                font-weight: bold;
+            }
+            #online-status .online-turn.waiting {
+                color: #92400e;
+            }
+            #online-status .online-conn {
+                color: #64748b;
+                font-size: 0.85em;
+            }
+            #online-status .online-conn.bad {
+                color: #b91c1c;
+            }
+            #online-banner {
+                position: fixed;
+                left: 50%;
+                top: 16px;
+                transform: translateX(-50%);
+                z-index: 99999;
+                max-width: 80vw;
+                padding: 10px 18px;
+                border-radius: 8px;
+                background: #7f1d1d;
+                color: #fff;
+                font-size: 1em;
+                line-height: 1.5;
+                box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+            }
+            /* 联机页右栏内容较多：允许纵向滚动，聊天面板不挤掉手牌 */
+            #right-column {
+                overflow-y: auto;
+            }
+            /* 简易聊天室 */
+            #online-chat {
+                margin: 4px 12px 8px;
+                padding: 6px 8px;
+                border: 2px solid #334155;
+                border-radius: 8px;
+                background: #ffffff;
+                color: #0f172a;
+                font-size: 0.85em;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            #online-chat .chat-title {
+                font-weight: bold;
+                color: #334155;
+            }
+            #chat-messages {
+                height: 12vh;
+                min-height: 84px;
+                max-height: 180px;
+                overflow-y: auto;
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                background: #f8fafc;
+                padding: 4px 6px;
+                line-height: 1.45;
+                word-break: break-word;
+            }
+            #chat-messages .chat-message {
+                margin-bottom: 4px;
+            }
+            #chat-messages .chat-message .chat-meta {
+                display: inline-block;
+                margin-right: 4px;
+                font-size: 0.85em;
+                color: #64748b;
+            }
+            #chat-messages .chat-message.red .chat-meta {
+                color: #b91c1c;
+            }
+            #chat-messages .chat-message.black .chat-meta {
+                color: #111827;
+            }
+            #chat-messages .chat-message.mine .chat-text {
+                font-weight: bold;
+            }
+            #chat-messages .chat-notice {
+                color: #b91c1c;
+                font-size: 0.9em;
+                margin-bottom: 4px;
+            }
+            #chat-form {
+                display: flex;
+                gap: 4px;
+            }
+            #chat-form input {
+                flex: 1;
+                min-width: 0;
+                padding: 4px 6px;
+                border: 1px solid #94a3b8;
+                border-radius: 6px;
+                font-size: 1em;
+                color: #0f172a;
+                background: #ffffff;
+            }
+            #chat-form button {
+                padding: 4px 10px;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                background: #334155;
+                color: #ffffff;
+                cursor: pointer;
+                font-size: 1em;
+            }
+            #chat-form button:disabled,
+            #chat-form input:disabled {
+                opacity: 0.55;
+                cursor: not-allowed;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div id="game-container">
+            <div id="left-column">
+                <header class="panel-head">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>棋子档案</h2>
+                    </div>
+                    <span class="panel-head-sub">PIECE DOSSIER</span>
+                </header>
+                <div id="piece-info">
+                    <div class="piece-showcase">
+                        <div id="piece-frame" class="piece">
+                            <span class="piece-name"></span>
+                        </div>
+                        <div class="piece-showcase-caption">当前检视棋子</div>
+                    </div>
+                    <div id="data-list-container">
+                        <div class="sub-head">基础属性 <small>ATTR</small></div>
+                        <ul id="data-list">
+                            <li><span class="stat-label">位置:</span><span class="stat-value" id="frame-position"></span></li>
+                            <li><span class="stat-label">生命值:</span><span class="stat-value" id="frame-health"></span></li>
+                            <li><span class="stat-label">生命值上限:</span><span class="stat-value" id="frame-health-max"></span></li>
+                            <li><span class="stat-label">攻击力:</span><span class="stat-value" id="frame-attack"></span></li>
+                            <li><span class="stat-label">防御力:</span><span class="stat-value" id="frame-defense"></span></li>
+                            <li><span class="stat-label">暴击率:</span><span class="stat-value"><span id="frame-critical"></span>%</span></li>
+                            <li><span class="stat-label">暴击伤害:</span><span class="stat-value"><span id="frame-critical-damage"></span>%</span></li>
+                            <li><span class="stat-label">重量:</span><span class="stat-value" id="frame-weight"></span></li>
+                        </ul>
+                    </div>
+                    <div id="effect-list-container">
+                        <div class="sub-head">状态效果 <small>EFFECTS</small></div>
+                        <ul id="effect-list"></ul>
+                    </div>
+                </div>
+                <div id="round-progress" title="下一个印记结算点开始时，会先结算已有印记，再施加新的印记">
+                    <div class="round-progress-header">
+                        <span id="round-progress-current">Round 0</span>
+                        <span id="round-progress-next">下一结算：Round 20</span>
+                    </div>
+                    <div
+                        id="round-progress-track"
+                        role="progressbar"
+                        aria-label="印记轮次进度"
+                        aria-valuemin="0"
+                        aria-valuemax="20"
+                        aria-valuenow="0"
+                    >
+                        <div id="round-progress-fill"></div>
+                    </div>
+                </div>
+                
+            </div>
+            <div id="center-column">
+                <div id="gameboard">
+                    <div class="background">
+                        <img src="gameboard.png" alt="棋盘" />
+                    </div>
+                    <div id="pieces">
+                        <div id="black-pieces">
+                            <div id="black-master1" class="black-piece black-master piece">
+                                <span class="piece-name">将</span>
+                            </div>
+                            <div id="black-guard1" class="black-piece black-guard piece">
+                                <span class="piece-name">士</span>
+                            </div>
+                            <div id="black-guard2" class="black-piece black-guard piece">
+                                <span class="piece-name">士</span>
+                            </div>
+                            <div id="black-elephant1" class="black-piece black-elephant piece">
+                                <span class="piece-name">象</span>
+                            </div>
+                            <div id="black-elephant2" class="black-piece black-elephant piece">
+                                <span class="piece-name">象</span>
+                            </div>
+                            <div id="black-horse1" class="black-piece black-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="black-horse2" class="black-piece black-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="black-chariot1" class="black-piece black-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="black-chariot2" class="black-piece black-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="black-gun1" class="black-piece black-gun piece">
+                                <span class="piece-name">炮</span>
+                            </div>
+                            <div id="black-gun2" class="black-piece black-gun piece">
+                                <span class="piece-name">炮</span>
+                            </div>
+                            <div id="black-pawn1" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn2" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn3" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn4" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                            <div id="black-pawn5" class="black-piece black-pawn piece">
+                                <span class="piece-name">卒</span>
+                            </div>
+                        </div>
+                        <div id="red-pieces">
+                            <div id="red-master1" class="red-piece red-master piece">
+                                <span class="piece-name">帥</span>
+                            </div>
+                            <div id="red-guard1" class="red-piece red-guard piece">
+                                <span class="piece-name">仕</span>
+                            </div>
+                            <div id="red-guard2" class="red-piece red-guard piece">
+                                <span class="piece-name">仕</span>
+                            </div>
+                            <div id="red-elephant1" class="red-piece red-elephant piece">
+                                <span class="piece-name">相</span>
+                            </div>
+                            <div id="red-elephant2" class="red-piece red-elephant piece">
+                                <span class="piece-name">相</span>
+                            </div>
+                            <div id="red-horse1" class="red-piece red-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="red-horse2" class="red-piece red-horse piece">
+                                <span class="piece-name">馬</span>
+                            </div>
+                            <div id="red-chariot1" class="red-piece red-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="red-chariot2" class="red-piece red-chariot piece">
+                                <span class="piece-name">車</span>
+                            </div>
+                            <div id="red-gun1" class="red-piece red-gun piece">
+                                <span class="piece-name">砲</span>
+                            </div>
+                            <div id="red-gun2" class="red-piece red-gun piece">
+                                <span class="piece-name">砲</span>
+                            </div>
+                            <div id="red-pawn1" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn2" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn3" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn4" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                            <div id="red-pawn5" class="red-piece red-pawn piece">
+                                <span class="piece-name">兵</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="cheating" style="display: none">
+                        <form action="">
+                            <input type="text" placeholder="command" />
+                            <input type="button" id="submit-cheating" value="LOL" />
+                        </form>
+                    </div>
+
+                    <div id="tip-bars">
+                        <div id="victor-tip" style="font-size: 3em">
+                            <span></span>
+                        </div>
+                        <div id="action-bar" style="display: none">
+                            <span>请选择一个棋子</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="effects">
+                    <!--特效-->
+
+                    <div id="damage-numbers">
+                        <!--伤害数字特效-->
+                    </div>
+
+                    <div id="highlight-positions">
+                        <!--高亮位置特效-->
+                    </div>
+                </div>
+                
+            </div>
+            <div id="right-column">
+                <!--右侧列-->
+                <header class="panel-head panel-head-right">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>联机对战</h2>
+                    </div>
+                    <span class="panel-head-sub">ONLINE</span>
+                </header>
+                <div id="experimental-badge" style="display: none"></div>
+                <div id="online-status">
+                    <div id="online-seat" class="online-seat"></div>
+                    <div id="online-turn" class="online-turn">正在连接联机服务器…</div>
+                    <div id="online-opponent">对手：未连接</div>
+                    <div id="online-conn" class="online-conn"></div>
+                </div>
+                <div id="online-chat">
+                    <div class="chat-title">聊天</div>
+                    <div id="chat-messages" aria-live="polite"></div>
+                    <form id="chat-form" autocomplete="off">
+                        <input id="chat-input" type="text" maxlength="200" placeholder="和对手说点什么…（Enter 发送）" />
+                        <button id="chat-send" type="submit">发送</button>
+                    </form>
+                </div>
+                <div id="buttons">
+                    <span id="loot-card-button">抽卡</span>
+                    <span id="recall-button" style="display: none">悔棋</span>
+                    <span id="store-button" style="display: none">存档</span>
+                    <span id="load-button" style="display: none">读档</span>
+                    <span id="low-perf-toggle" class="perf-toggle" title="随时切换，仅影响画质与特效，不影响规则">低性能：关</span>
+                    <span id="classic-ui-toggle" class="classic-toggle" title="切换经典界面（原版外观）">经典：关</span>
+                </div>
+                <div id="debug-panel" style="display: none">
+                    <div class="debug-title">调试模式（?debug）</div>
+                    <div class="debug-row">
+                        <label for="debug-round-input">跳到回合</label>
+                        <input id="debug-round-input" type="number" min="0" step="1" value="0" />
+                        <button id="debug-jump-button" type="button">跳转</button>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-skip-button" type="button" title="当前行动方直接结束回合，生之印等规则照常结算">跳过这个回合</button>
+                        <span class="debug-hint">跳转 = 连续跳过多个回合</span>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-move-button" type="button">自由移动：关</button>
+                        <button id="debug-kill-button" type="button">杀死棋子：关</button>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-settlement-red" type="button">结算动画：red赢了</button>
+                        <button id="debug-settlement-black" type="button">结算动画：black赢了</button>
+                    </div>
+                    <div class="debug-row">
+                        <button id="debug-cancel-button" type="button">恢复正常操作</button>
+                    </div>
+                    <div id="debug-status"></div>
+                </div>
+                <div id="round-tip" style="display: none">
+                    <span>red</span> 正在行动
+                </div>
+                <div id="player-assets">
+                    <div id="action-cards">
+                        <p>红方技能卡</p>
+                        <ul id="red-action-cards-list" class="action-cards-list"></ul>
+                        <p>黑方技能卡</p>
+                        <ul id="black-action-cards-list" class="action-cards-list"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 完整描述文本框：浮在页面最上层，位置由 descriptionPanel 贴在触发元素旁边 -->
+        <div id="description-panel" style="display: none">
+            <div id="description-panel-header">
+                <span id="description-panel-title"></span>
+                <button id="description-panel-close" type="button" title="关闭">×</button>
+            </div>
+            <div id="description-panel-body"></div>
+        </div>
+
+        <div id="online-banner" style="display: none"></div>
+
+        <script src="./dist/online.js" type="module"></script>
+
+        <script></script>
+    </body>
+</html>

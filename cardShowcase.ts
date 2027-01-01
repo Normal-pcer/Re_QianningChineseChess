@@ -298,6 +298,14 @@ export function hideCardShowcase(): void {
     clearShowcaseDom();
 }
 
+/**
+ * 当前是否有卡牌施放动画（消散 / 粒子飞行 / 收尾）正在进行。
+ * 联机模式据此判断「手牌已扣、效果刚落地」的过渡态，暂不上传快照，避免对面收到半截状态。
+ */
+export function isCardCastActive(): boolean {
+    return activeCast !== null;
+}
+
 /* ------------------------------ 目标坐标 ------------------------------ */
 
 /** 棋子在视口坐标系中的中心点；元素不可用时退回棋盘格点换算。 */

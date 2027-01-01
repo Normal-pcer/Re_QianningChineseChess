@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>千宁中国象棋 - 新手互动教程</title>
+        <script>
+            // 界面皮肤：与主页 / 对局页一致，在样式加载前决定，避免首屏闪烁。
+            (function () {
+                try {
+                    if (localStorage.getItem("qianning.uiSkin.v1") !== "classic") {
+                        document.documentElement.classList.add("ui-refined");
+                    }
+                } catch (e) {
+                    document.documentElement.classList.add("ui-refined");
+                }
+            })();
+        </script>
+        <link rel="stylesheet" href="style.css" />
+        <link rel="stylesheet" href="skin.css" />
+        <style>
+            .piece svg {
+                position: absolute;
+                top: 0;
+                left: 0;
+            }
+
+            /* ================= 新手互动引导层（仅本页生效） ================= */
+            html.guided-tutorial-active #left-column {
+                display: flex;
+                flex-direction: column;
+            }
+            html.guided-tutorial-active #piece-info {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+            }
+            html.guided-tutorial-active #round-progress {
+                position: static;
+                flex: 0 0 auto;
+                margin-top: auto;
+            }
+            /* 本页已有专属引导面板，隐藏左下角「机制词条教程」按钮避免重叠 */
+            html.guided-tutorial-active #tutorial-dock {
+                display: none !important;
+            }
+            html.guided-tutorial-active .card-reconstruct-entry {
+                display: none !important;
+            }
+
+            .guide-panel {
+                position: relative;
+                z-index: 40;
+                flex: 0 0 auto;
+                box-sizing: border-box;
+                max-height: 43vh;
+                margin: 10px 10px 4px;
+                padding: 11px 13px 12px;
+                overflow-y: auto;
+                border: 1px solid #c99b52;
+                border-left: 4px solid #a63d2b;
+                border-radius: 14px;
+                background: linear-gradient(160deg, #fffaf0 0%, #f7ead2 100%);
+                box-shadow: 0 8px 24px rgba(88, 58, 24, 0.14);
+                color: #2c2014;
+                font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            }
+            html:not(.ui-refined) .guide-panel {
+                margin-top: 6px;
+                border-radius: 8px;
+            }
+            .guide-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            .guide-badge {
+                display: inline-flex;
+                align-items: center;
+                padding: 4px 9px;
+                border-radius: 999px;
+                background: #a63d2b;
+                color: #fff9ee;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.04em;
+                white-space: nowrap;
+            }
+            .guide-head-actions {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .guide-skip,
+            .guide-restart {
+                padding: 4px 8px;
+                border: 1px solid #c9ae86;
+                border-radius: 999px;
+                background: rgba(255, 253, 248, 0.92);
+                color: #6b4a24;
+                font-family: inherit;
+                font-size: 12px;
+                line-height: 1.2;
+                cursor: pointer;
+            }
+            .guide-skip {
+                border-color: #c76b5b;
+                color: #9c3424;
+                font-weight: 700;
+            }
+            .guide-skip:hover {
+                background: #a63d2b;
+                border-color: #a63d2b;
+                color: #fff;
+            }
+            .guide-restart:hover {
+                border-color: #96692c;
+                background: #fff4dd;
+            }
+            .guide-step {
+                margin-top: 10px;
+                color: #8b642f;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+            }
+            .guide-status {
+                margin-top: 2px;
+                color: #6f5b43;
+                font-size: 11.5px;
+            }
+            .guide-title-row {
+                margin-top: 4px;
+            }
+            .guide-title {
+                margin: 0;
+                color: #3a2512;
+                font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
+                font-size: clamp(17px, 2.1vh, 22px);
+                font-weight: 700;
+                line-height: 1.3;
+            }
+            .guide-progress-track {
+                width: 100%;
+                height: 5px;
+                margin-top: 8px;
+                overflow: hidden;
+                border-radius: 999px;
+                background: #eadbc1;
+            }
+            .guide-progress-fill {
+                width: 0;
+                height: 100%;
+                border-radius: inherit;
+                background: linear-gradient(90deg, #b54530, #d89b3c);
+                transition: width 0.3s ease;
+            }
+            .guide-text {
+                margin: 9px 0 0;
+                color: #3f3020;
+                font-size: clamp(12.5px, 1.48vh, 15px);
+                line-height: 1.62;
+                text-align: left;
+            }
+            .guide-action {
+                margin-top: 10px;
+                padding: 8px 10px;
+                border: 1px solid rgba(183, 112, 35, 0.35);
+                border-radius: 10px;
+                background: #fff3d8;
+                color: #8a3e1c;
+                font-size: clamp(12.5px, 1.45vh, 14.5px);
+                font-weight: 700;
+                line-height: 1.45;
+            }
+            .guide-action.is-black {
+                border-color: rgba(90, 108, 138, 0.35);
+                background: #eef1f7;
+                color: #44546f;
+            }
+            .guide-panel.is-black-turn .guide-badge {
+                background: #596a86;
+            }
+
+            .guide-dimmed-button {
+                opacity: 0.48;
+            }
+
+            /* 棋盘光圈：pointer-events:none，点击会穿透到下方棋子或棋盘 */
+            .guide-markers {
+                position: absolute;
+                top: 0;
+                left: 0;
+                z-index: 50;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+            }
+            .guide-marker {
+                position: absolute;
+                box-sizing: border-box;
+                width: 4.3vw;
+                height: 4.3vw;
+                min-width: 38px;
+                min-height: 38px;
+                max-width: 68px;
+                max-height: 68px;
+                transform: translate(-50%, -50%);
+                border-radius: 50%;
+                pointer-events: none;
+                animation: guide-marker-pulse 1.5s ease-in-out infinite;
+            }
+            .guide-marker-piece {
+                border: 4px solid #ffb020;
+                box-shadow: 0 0 0 2px rgba(72, 40, 8, 0.88), 0 0 0 7px rgba(255, 176, 32, 0.28), 0 0 20px rgba(255, 176, 32, 0.85);
+            }
+            .guide-marker-source {
+                border: 3px dashed rgba(120, 72, 18, 0.9);
+                background: rgba(255, 200, 80, 0.08);
+            }
+            .guide-marker-target {
+                border: 4px solid #2bc486;
+                background: rgba(43, 196, 134, 0.12);
+                box-shadow: 0 0 0 2px rgba(14, 78, 52, 0.85), 0 0 0 7px rgba(43, 196, 134, 0.22), 0 0 20px rgba(43, 196, 134, 0.78);
+            }
+            .guide-marker-attack {
+                border: 4px solid #e8463c;
+                background: rgba(232, 70, 60, 0.13);
+                box-shadow: 0 0 0 2px rgba(104, 18, 14, 0.85), 0 0 0 7px rgba(232, 70, 60, 0.2), 0 0 20px rgba(232, 70, 60, 0.8);
+            }
+            .guide-marker-black {
+                border: 3px solid #62728f;
+                background: rgba(98, 114, 143, 0.1);
+                box-shadow: 0 0 12px rgba(98, 114, 143, 0.5);
+            }
+            .guide-marker-label {
+                position: absolute;
+                top: calc(100% + 5px);
+                left: 50%;
+                transform: translateX(-50%);
+                padding: 3px 8px;
+                border-radius: 999px;
+                background: rgba(43, 30, 16, 0.92);
+                color: #fff6df;
+                font-size: clamp(11px, 1.35vh, 13px);
+                font-weight: 700;
+                line-height: 1.2;
+                white-space: nowrap;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            }
+            .guide-marker-target .guide-marker-label {
+                background: rgba(28, 108, 74, 0.95);
+            }
+            .guide-marker-attack .guide-marker-label {
+                background: rgba(166, 42, 34, 0.95);
+            }
+            @keyframes guide-marker-pulse {
+                0%, 100% { filter: brightness(1); }
+                50% { filter: brightness(1.22); }
+            }
+
+            .guide-card-highlight {
+                border-radius: 12px;
+                outline: 3px solid #d08a26;
+                outline-offset: 2px;
+                box-shadow: 0 0 0 6px rgba(208, 138, 38, 0.2), 0 0 22px rgba(208, 138, 38, 0.6);
+                animation: guide-card-pulse 1.2s ease-in-out infinite;
+            }
+            .guide-button-highlight {
+                position: relative;
+                z-index: 45;
+                display: inline-block;
+                border-radius: 999px;
+                box-shadow: 0 0 0 3px #d08a26, 0 0 0 8px rgba(208, 138, 38, 0.25), 0 0 20px rgba(208, 138, 38, 0.75) !important;
+                animation: guide-card-pulse 1.2s ease-in-out infinite;
+            }
+            @keyframes guide-card-pulse {
+                0%, 100% { filter: brightness(1); }
+                50% { filter: brightness(1.1); }
+            }
+
+            @keyframes guide-panel-shake {
+                0%, 100% { transform: translateX(0); }
+                25% { transform: translateX(-5px); }
+                75% { transform: translateX(5px); }
+            }
+            .guide-panel.is-shaking {
+                animation: guide-panel-shake 0.24s ease-in-out 2;
+            }
+
+            /* 开场 / 完成遮罩 */
+            .guide-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 500;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+                box-sizing: border-box;
+                background: rgba(41, 29, 16, 0.46);
+            }
+            .guide-overlay-dialog {
+                width: min(540px, 94vw);
+                max-height: 90vh;
+                overflow-y: auto;
+                box-sizing: border-box;
+                padding: 28px 30px 26px;
+                border: 2px solid #c99b52;
+                border-radius: 20px;
+                background: linear-gradient(155deg, #fffcf5 0%, #f5e7cc 100%);
+                box-shadow: 0 24px 70px rgba(30, 20, 8, 0.38), inset 0 1px 0 #fff;
+                color: #2c2014;
+                font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            }
+            .guide-overlay-eyebrow {
+                color: #a3783c;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.2em;
+            }
+            .guide-overlay-title {
+                margin: 10px 0 14px;
+                color: #3b2511;
+                font-family: "STKaiti", "KaiTi", "Microsoft YaHei", serif;
+                font-size: clamp(26px, 3.6vh, 36px);
+                line-height: 1.25;
+            }
+            .guide-overlay-text {
+                margin: 0 0 11px;
+                color: #493825;
+                font-size: 15px;
+                line-height: 1.75;
+                text-align: left;
+            }
+            .guide-overlay-buttons {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 12px;
+                justify-content: flex-end;
+                margin-top: 22px;
+            }
+            .guide-btn {
+                min-width: 128px;
+                padding: 11px 20px;
+                border: 1px solid #bfa070;
+                border-radius: 999px;
+                background: #fffaf0;
+                color: #5b3f1d;
+                font-family: inherit;
+                font-size: 15px;
+                font-weight: 700;
+                cursor: pointer;
+                transition: transform 0.15s ease, filter 0.15s ease;
+            }
+            .guide-btn:hover {
+                transform: translateY(-1px);
+                filter: brightness(1.03);
+            }
+            .guide-btn-primary {
+                border-color: #b58a45;
+                background: linear-gradient(135deg, #f2d59e 0%, #d9a763 100%);
+                color: #2d1b0a;
+                box-shadow: 0 8px 20px rgba(135, 90, 38, 0.22);
+            }
+
+            @media (max-height: 700px) {
+                .guide-panel {
+                    max-height: 48vh;
+                    padding: 8px 10px;
+                }
+                .guide-text {
+                    line-height: 1.48;
+                }
+            }
+        </style>
+    </head>
+
+    <body>
+        <div id="game-container">
+            <div id="left-column">
+                <header class="panel-head">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>棋子档案</h2>
+                    </div>
+                    <span class="panel-head-sub">PIECE DOSSIER</span>
+                </header>
+                <div id="piece-info">
+                    <div class="piece-showcase">
+                        <div id="piece-frame" class="piece">
+                            <span class="piece-name"></span>
+                        </div>
+                        <div class="piece-showcase-caption">当前检视棋子</div>
+                    </div>
+                    <div id="data-list-container">
+                        <div class="sub-head">基础属性 <small>ATTR</small></div>
+                        <ul id="data-list">
+                            <li><span class="stat-label">位置:</span><span class="stat-value" id="frame-position"></span></li>
+                            <li><span class="stat-label">生命值:</span><span class="stat-value" id="frame-health"></span></li>
+                            <li><span class="stat-label">生命值上限:</span><span class="stat-value" id="frame-health-max"></span></li>
+                            <li><span class="stat-label">攻击力:</span><span class="stat-value" id="frame-attack"></span></li>
+                            <li><span class="stat-label">防御力:</span><span class="stat-value" id="frame-defense"></span></li>
+                            <li><span class="stat-label">暴击率:</span><span class="stat-value"><span id="frame-critical"></span>%</span></li>
+                            <li><span class="stat-label">暴击伤害:</span><span class="stat-value"><span id="frame-critical-damage"></span>%</span></li>
+                            <li><span class="stat-label">重量:</span><span class="stat-value" id="frame-weight"></span></li>
+                        </ul>
+                    </div>
+                    <div id="effect-list-container">
+                        <div class="sub-head">状态效果 <small>EFFECTS</small></div>
+                        <ul id="effect-list"></ul>
+                    </div>
+                </div>
+                <div id="round-progress" title="下一个印记结算点开始时，会先结算已有印记，再施加新的印记">
+                    <div class="round-progress-header">
+                        <span id="round-progress-current">Round 0</span>
+                        <span id="round-progress-next">下一结算：Round 20</span>
+                    </div>
+                    <div
+                        id="round-progress-track"
+                        role="progressbar"
+                        aria-label="印记轮次进度"
+                        aria-valuemin="0"
+                        aria-valuemax="20"
+                        aria-valuenow="0"
+                    >
+                        <div id="round-progress-fill"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="center-column">
+                <div id="gameboard">
+                    <div class="background">
+                        <img src="gameboard.png" alt="棋盘" />
+                    </div>
+                    <div id="pieces">
+                        <div id="black-pieces">
+                            <div id="black-master1" class="black-piece black-master piece"><span class="piece-name">将</span></div>
+                            <div id="black-guard1" class="black-piece black-guard piece"><span class="piece-name">士</span></div>
+                            <div id="black-guard2" class="black-piece black-guard piece"><span class="piece-name">士</span></div>
+                            <div id="black-elephant1" class="black-piece black-elephant piece"><span class="piece-name">象</span></div>
+                            <div id="black-elephant2" class="black-piece black-elephant piece"><span class="piece-name">象</span></div>
+                            <div id="black-horse1" class="black-piece black-horse piece"><span class="piece-name">馬</span></div>
+                            <div id="black-horse2" class="black-piece black-horse piece"><span class="piece-name">馬</span></div>
+                            <div id="black-chariot1" class="black-piece black-chariot piece"><span class="piece-name">車</span></div>
+                            <div id="black-chariot2" class="black-piece black-chariot piece"><span class="piece-name">車</span></div>
+                            <div id="black-gun1" class="black-piece black-gun piece"><span class="piece-name">炮</span></div>
+                            <div id="black-gun2" class="black-piece black-gun piece"><span class="piece-name">炮</span></div>
+                            <div id="black-pawn1" class="black-piece black-pawn piece"><span class="piece-name">卒</span></div>
+                            <div id="black-pawn2" class="black-piece black-pawn piece"><span class="piece-name">卒</span></div>
+                            <div id="black-pawn3" class="black-piece black-pawn piece"><span class="piece-name">卒</span></div>
+                            <div id="black-pawn4" class="black-piece black-pawn piece"><span class="piece-name">卒</span></div>
+                            <div id="black-pawn5" class="black-piece black-pawn piece"><span class="piece-name">卒</span></div>
+                        </div>
+                        <div id="red-pieces">
+                            <div id="red-master1" class="red-piece red-master piece"><span class="piece-name">帥</span></div>
+                            <div id="red-guard1" class="red-piece red-guard piece"><span class="piece-name">仕</span></div>
+                            <div id="red-guard2" class="red-piece red-guard piece"><span class="piece-name">仕</span></div>
+                            <div id="red-elephant1" class="red-piece red-elephant piece"><span class="piece-name">相</span></div>
+                            <div id="red-elephant2" class="red-piece red-elephant piece"><span class="piece-name">相</span></div>
+                            <div id="red-horse1" class="red-piece red-horse piece"><span class="piece-name">馬</span></div>
+                            <div id="red-horse2" class="red-piece red-horse piece"><span class="piece-name">馬</span></div>
+                            <div id="red-chariot1" class="red-piece red-chariot piece"><span class="piece-name">車</span></div>
+                            <div id="red-chariot2" class="red-piece red-chariot piece"><span class="piece-name">車</span></div>
+                            <div id="red-gun1" class="red-piece red-gun piece"><span class="piece-name">砲</span></div>
+                            <div id="red-gun2" class="red-piece red-gun piece"><span class="piece-name">砲</span></div>
+                            <div id="red-pawn1" class="red-piece red-pawn piece"><span class="piece-name">兵</span></div>
+                            <div id="red-pawn2" class="red-piece red-pawn piece"><span class="piece-name">兵</span></div>
+                            <div id="red-pawn3" class="red-piece red-pawn piece"><span class="piece-name">兵</span></div>
+                            <div id="red-pawn4" class="red-piece red-pawn piece"><span class="piece-name">兵</span></div>
+                            <div id="red-pawn5" class="red-piece red-pawn piece"><span class="piece-name">兵</span></div>
+                        </div>
+                    </div>
+
+                    <div id="cheating" style="display: none">
+                        <form action="">
+                            <input type="text" placeholder="command" />
+                            <input type="button" id="submit-cheating" value="LOL" />
+                        </form>
+                    </div>
+
+                    <div id="tip-bars">
+                        <div id="victor-tip" style="font-size: 3em"><span></span></div>
+                        <div id="action-bar" style="display: none"><span>请选择一个棋子</span></div>
+                    </div>
+                </div>
+
+                <div id="effects">
+                    <div id="damage-numbers"></div>
+                    <div id="highlight-positions"></div>
+                </div>
+            </div>
+
+            <div id="right-column">
+                <header class="panel-head panel-head-right">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>战局操作</h2>
+                    </div>
+                    <span class="panel-head-sub">COMMAND</span>
+                </header>
+                <div id="experimental-badge" style="display: none"></div>
+                <div id="buttons">
+                    <span id="loot-card-button">抽卡</span>
+                    <span id="recall-button">悔棋</span>
+                    <span id="store-button">存档</span>
+                    <span id="load-button">读档</span>
+                    <span id="low-perf-toggle" class="perf-toggle" title="随时切换，仅影响画质与特效，不影响规则">低性能：关</span>
+                    <span id="classic-ui-toggle" class="classic-toggle" title="切换经典界面（原版外观）">经典：关</span>
+                </div>
+                <div id="debug-panel" style="display: none"></div>
+                <div id="round-tip" style="display: none"><span>red</span> 正在行动</div>
+                <div id="player-assets">
+                    <div id="action-cards">
+                        <p>红方技能卡</p>
+                        <ul id="red-action-cards-list" class="action-cards-list"></ul>
+                        <p>黑方技能卡</p>
+                        <ul id="black-action-cards-list" class="action-cards-list"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="description-panel" style="display: none">
+            <div id="description-panel-header">
+                <span id="description-panel-title"></span>
+                <button id="description-panel-close" type="button" title="关闭">×</button>
+            </div>
+            <div id="description-panel-body"></div>
+        </div>
+
+        <script src="./dist/tutorial.js" type="module"></script>
+    </body>
+</html>

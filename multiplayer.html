@@ -2,8 +2,23 @@
 <html lang="zh-cn">
     <head>
         <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>千宁中国象棋 - 多人游戏</title>
+        <script>
+            // 界面皮肤：默认新版界面（ui-refined）；只有显式选了「经典」才退回原版外观。
+            // 键名与 uiSkin.ts 的 UI_SKIN_STORAGE_KEY 保持一致，在样式加载前执行避免首屏闪烁。
+            (function () {
+                try {
+                    if (localStorage.getItem("qianning.uiSkin.v1") !== "classic") {
+                        document.documentElement.classList.add("ui-refined");
+                    }
+                } catch (e) {
+                    document.documentElement.classList.add("ui-refined");
+                }
+            })();
+        </script>
         <link rel="stylesheet" href="style.css" />
+        <link rel="stylesheet" href="skin.css" />
         <style>
             .piece svg {
                 position: absolute;
@@ -16,24 +31,35 @@
     <body>
         <div id="game-container">
             <div id="left-column">
+                <header class="panel-head">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>棋子档案</h2>
+                    </div>
+                    <span class="panel-head-sub">PIECE DOSSIER</span>
+                </header>
                 <div id="piece-info">
-                    <div id="piece-frame" class="piece">
-                        <span class="piece-name"></span>
+                    <div class="piece-showcase">
+                        <div id="piece-frame" class="piece">
+                            <span class="piece-name"></span>
+                        </div>
+                        <div class="piece-showcase-caption">当前检视棋子</div>
                     </div>
                     <div id="data-list-container">
+                        <div class="sub-head">基础属性 <small>ATTR</small></div>
                         <ul id="data-list">
-                            <li>位置: <span id="frame-position"></span></li>
-                            <li>生命值: <span id="frame-health"></span></li>
-                            <li>生命值上限: <span id="frame-health-max"></span></li>
-                            <li>攻击力: <span id="frame-attack"></span></li>
-                            <li>防御力: <span id="frame-defense"></span></li>
-                            <li>暴击率: <span id="frame-critical"></span>%</li>
-                            <li>暴击伤害: <span id="frame-critical-damage"></span>%</li>
-                            <li>重量: <span id="frame-weight"></span></li>
+                            <li><span class="stat-label">位置:</span><span class="stat-value" id="frame-position"></span></li>
+                            <li><span class="stat-label">生命值:</span><span class="stat-value" id="frame-health"></span></li>
+                            <li><span class="stat-label">生命值上限:</span><span class="stat-value" id="frame-health-max"></span></li>
+                            <li><span class="stat-label">攻击力:</span><span class="stat-value" id="frame-attack"></span></li>
+                            <li><span class="stat-label">防御力:</span><span class="stat-value" id="frame-defense"></span></li>
+                            <li><span class="stat-label">暴击率:</span><span class="stat-value"><span id="frame-critical"></span>%</span></li>
+                            <li><span class="stat-label">暴击伤害:</span><span class="stat-value"><span id="frame-critical-damage"></span>%</span></li>
+                            <li><span class="stat-label">重量:</span><span class="stat-value" id="frame-weight"></span></li>
                         </ul>
                     </div>
                     <div id="effect-list-container">
-                        <span>状态效果:</span>
+                        <div class="sub-head">状态效果 <small>EFFECTS</small></div>
                         <ul id="effect-list"></ul>
                     </div>
                 </div>
@@ -195,6 +221,13 @@
             </div>
             <div id="right-column">
                 <!--右侧列-->
+                <header class="panel-head panel-head-right">
+                    <div class="panel-head-title">
+                        <span class="panel-head-mark"></span>
+                        <h2>战局操作</h2>
+                    </div>
+                    <span class="panel-head-sub">COMMAND</span>
+                </header>
                 <div id="experimental-badge" style="display: none"></div>
                 <div id="buttons">
                     <span id="loot-card-button">抽卡</span>
@@ -202,6 +235,7 @@
                     <span id="store-button">存档</span>
                     <span id="load-button">读档</span>
                     <span id="low-perf-toggle" class="perf-toggle" title="随时切换，仅影响画质与特效，不影响规则">低性能：关</span>
+                    <span id="classic-ui-toggle" class="classic-toggle" title="切换经典界面（原版外观）">经典：关</span>
                 </div>
                 <div id="debug-panel" style="display: none">
                     <div class="debug-title">调试模式（?debug）</div>
