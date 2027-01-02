@@ -1,16 +1,17 @@
 /**
- * 「重构」：牺牲当前选中的技能卡，重新随机抽取三种不同卡牌并三选一，选完后结束本回合。
+ * 「重构」：牺牲当前选中的技能卡，重新随机抽取四种不同卡牌并四选一，选完后结束本回合。
  *
  * 流程与规则：
  * 1. 入口：悬浮大卡下方的「点击此处重构」（背景渐变黑、文字慢闪烁）。
  * 2. 点击入口立即：
  *    - 静默终止正在进行的卡牌选目标（不触发 oncancel 的退卡返还，牺牲已确定的卡）；
  *    - 从手牌中确认移除该卡（手动流程第二次点击时已从手牌移除，这里兜底引用查找）；
- *    - 持有交互锁直到三选一完成——期间不能操作棋盘/手牌/按钮，也不能通过背景、Esc 或关闭按钮取消。
- * 3. 演出：大卡逐渐消散为大量粒子，粒子分成三团分别聚拢到左/中/右三个位置，
- *    随后在三处浮现三张常态技能卡尺寸的卡牌（`.action-card-frame`，非放大悬浮卡尺寸）。
- *    低性能模式 / 减少动态效果 / 无 canvas 环境直接跳过粒子演出，立即出现三张卡。
- * 4. 提示「选择「重构」的产物。」；从常规卡池（权重 > 0）按权重不重复随机抽 3 种不同卡牌。
+ *    - 持有交互锁直到四选一完成——期间不能操作棋盘/手牌/按钮，也不能通过背景、Esc 或关闭按钮取消。
+ * 3. 演出：大卡逐渐消散为大量粒子，粒子分成四团分别聚拢到 2×2 四个位置，
+ *    随后以 2×2 排布浮现四张「大卡」样式的卡牌（与悬浮大卡相同的 `.card-showcase-card`）。
+ *    低性能模式 / 减少动态效果 / 无 canvas 环境直接跳过粒子演出，立即出现四张卡。
+ * 4. 提示「选择「重构」的产物。」；从常规卡池（权重 > 0）按权重抽 4 张互不重复的卡牌，
+ *    且保证四张卡效果各不相同、也不存在与牺牲卡效果相同的卡。
  *    必须点击其中一张才能结束：把所选卡加入手牌，记录轨迹后调用一次 nextRound() 结束本回合。
  */
 
@@ -21,8 +22,7 @@ import {
     paletteFor,
     setCardReconstructHandler,
 } from "./cardShowcase.js";
-import { rollDistinctCardIds } from "./cardLooting.js";
-import { applyRandomCrackHoles } from "./cardVisuals.js";
+import { effectKeyOfCard, rollDistinctCardIds } from "./cardLooting.js";
 import { acquireInteractionLock } from "./interactionLock.js";
 import { isLowPerformanceMode } from "./lowPerf.js";
 import { getCurrentTeam, nextRound, round } from "./round.js";
@@ -38,8 +38,10 @@ import { onWorldRestored } from "./world.js";
 
 export const RECONSTRUCT_ENTRY_TEXT = "点击此处重构";
 export const RECONSTRUCT_PROMPT_TEXT = "选择「重构」的产物。";
+/** 重构供选择的产物数量：2×2 排布的四张卡。 */
+export const RECONSTRUCT_OPTION_COUNT = 4;
 
-/** 粒子消散 → 分三团 → 浮现三张卡的总时长（毫秒）。 */
+/** 粒子消散 → 分四团 → 浮现四张卡的总时长（毫秒）。 */
 const REVEAL_MS = 1080;
 const BURST_END_MS = 320;
 const SOURCE_FADE_MS = 560;
@@ -141,39 +143,40 @@ function safeRect(element: HTMLElement | null): { left: number; top: number; wid
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-/** 三张常态卡与粒子三团共用的横向中心位置（像素）。 */
+/** 2×2 四张大卡与粒子四团共用的中心位置（像素），顺序为左上、右上、左下、右下。 */
 function clusterCenters(): Array<{ x: number; y: number }> {
     const width = (typeof window !== "undefined" && window.innerWidth) || 1200;
     const height = (typeof window !== "undefined" && window.innerHeight) || 800;
-    const cardWidth = Math.max(36, height * 0.09);
-    const spacing = Math.max(cardWidth + 12, Math.min(width * 0.27, cardWidth * 1.9));
+    // 与 CSS 中 .reconstruct-choices 的 2×2 网格保持一致：卡宽 25vh、卡高 35vh、列距 2.4vh、行距 2vh。
+    const cardWidth = Math.max(36, height * 0.25);
+    const cardHeight = Math.max(40, height * 0.35);
+    const gapX = height * 0.024;
+    const gapY = height * 0.02;
     const cx = width / 2;
-    const cy = height * 0.54;
+    const cy = height * 0.534; // 提示文字在网格上方，整体居中后网格中心略低于视口中心
+    const dx = (cardWidth + gapX) / 2;
+    const dy = (cardHeight + gapY) / 2;
     return [
-        { x: cx - spacing, y: cy },
-        { x: cx, y: cy },
-        { x: cx + spacing, y: cy },
+        { x: cx - dx, y: cy - dy },
+        { x: cx + dx, y: cy - dy },
+        { x: cx - dx, y: cy + dy },
+        { x: cx + dx, y: cy + dy },
     ];
 }
 
 /* ------------------------------ 卡牌元素 ------------------------------ */
 
-/** 与手牌列表完全一致的常态尺寸卡面结构（width 9vh / height 12vh 由 .action-card-frame 提供）。 */
-function buildNormalCardElement(card: ActionCard): HTMLElement {
-    const classes = ["action-card-frame", "reconstruct-product-card"];
-    if (card.rarity === "legendary") {
-        classes.push("legendary", `legendary-${card.theme}`);
-    }
-    const frame = createElement("div", classes.join(" "));
-    frame.appendChild(createElement("div", "action-card-title", card.name));
-    frame.appendChild(createElement("div", "action-card-description", card.description));
-    if (card.rarity === "legendary" && card.theme === "crack") {
-        applyRandomCrackHoles(frame);
-    }
+/**
+ * 与悬浮大卡完全一致的结构（标题 + 完整效果描述 + 卡牌故事），
+ * 追加 reconstruct-product-card 类以套用 2×2 排布与可点击交互样式。
+ */
+function buildProductCardElement(card: ActionCard): HTMLElement {
+    const frame = buildShowcaseCard(card);
+    frame.classList.add("reconstruct-product-card");
     return frame;
 }
 
-/* ------------------------------ 粒子分三团 ------------------------------ */
+/* ------------------------------ 粒子分四团 ------------------------------ */
 
 function buildReconstructParticles(
     rect: { left: number; top: number; width: number; height: number },
@@ -187,7 +190,7 @@ function buildReconstructParticles(
     const particles: ReconstructParticle[] = [];
 
     for (let i = 0; i < PARTICLE_TOTAL; i++) {
-        const group = i % 3;
+        const group = i % RECONSTRUCT_OPTION_COUNT;
         const center = centers[group];
         const spawnAt = (i / PARTICLE_TOTAL) * 220 + Math.random() * 20;
         const angle = Math.random() * Math.PI * 2;
@@ -276,7 +279,7 @@ function drawReconstructFrame(
     ctx.globalAlpha = 1;
 }
 
-/* ------------------------------ 三选一与收尾 ------------------------------ */
+/* ------------------------------ 四选一与收尾 ------------------------------ */
 
 function enterChoosingPhase(st: ReconstructState): void {
     if (active !== st || st.finished || st.phase !== "dissolving") return;
@@ -295,11 +298,11 @@ function enterChoosingPhase(st: ReconstructState): void {
 
     st.promptEl.textContent = RECONSTRUCT_PROMPT_TEXT;
     st.promptEl.style.display = "block";
-    st.choicesEl.style.display = "flex";
+    st.choicesEl.style.display = "grid";
 
     st.choiceElements = [];
     st.options.forEach((card, index) => {
-        const cardEl = buildNormalCardElement(card);
+        const cardEl = buildProductCardElement(card);
         if (typeof cardEl.setAttribute === "function") {
             cardEl.setAttribute("role", "button");
             cardEl.setAttribute("data-card-id", card.id);
@@ -355,7 +358,7 @@ function finishReconstruct(st: ReconstructState, chosenIndex: number | null): vo
         if (chosenIndex !== null) {
             const chosen = st.options[chosenIndex];
             const player = getPlayerFromTeam(st.team);
-            // 进入三选一时该卡已从手牌移除（手牌至多多少于上限 1 张），此处加入产物不会超上限。
+            // 进入四选一时该卡已从手牌移除（手牌至多多少于上限 1 张），此处加入产物不会超上限。
             player.actionCards.push(createActionCard(chosen.id));
             recordTrajectoryAction({
                 kind: "reconstruct",
@@ -395,7 +398,7 @@ export function isReconstructActive(): boolean {
 /* ------------------------------ 入口 ------------------------------ */
 
 /**
- * 牺牲指定卡牌并开始「重构」三选一。
+ * 牺牲指定卡牌并开始「重构」四选一。
  * 返回 false 表示当前不可发起（已在重构中、追忆脚本锁输入、游戏已结束或无 document）。
  */
 export function startReconstruct(sourceCard: ActionCard, sourceRect?: { left: number; top: number; width: number; height: number } | null): boolean {
@@ -429,7 +432,12 @@ export function startReconstruct(sourceCard: ActionCard, sourceRect?: { left: nu
         activeEl.blur();
     }
 
-    const ids = rollDistinctCardIds(3, `reconstruct:${sourceCard.id}:${round}`);
+    // 抽 4 张效果互不相同的常规卡，并排除与牺牲卡效果相同的卡。
+    const ids = rollDistinctCardIds(
+        RECONSTRUCT_OPTION_COUNT,
+        `reconstruct:${sourceCard.id}:${round}`,
+        effectKeyOfCard(sourceCard.id)
+    );
     const options = ids.map((id) => createActionCard(id));
 
     const overlay = createElement("div", "reconstruct-overlay");
@@ -533,11 +541,11 @@ export function startReconstruct(sourceCard: ActionCard, sourceRect?: { left: nu
         };
         st.rafId = window.requestAnimationFrame(drawLoop);
 
-        // 用定时器驱动三卡浮现：后台标签页 rAF 暂停时也会准时进入三选一。
+        // 用定时器驱动四张卡浮现：后台标签页 rAF 暂停时也会准时进入四选一。
         const revealTimer = window.setTimeout(() => enterChoosingPhase(st), REVEAL_MS);
         st.timers.push(revealTimer);
     } catch (error) {
-        console.error("重构动画初始化失败，改为直接显示三张候选卡", error);
+        console.error("重构动画初始化失败，改为直接显示四张候选卡", error);
         enterChoosingPhase(st);
     }
     return true;

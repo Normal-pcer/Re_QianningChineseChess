@@ -28,7 +28,7 @@ mkdir "%OUT%\saves\kv" 2>nul
 mkdir "%OUT%\cache" 2>nul
 
 copy /y build\shell\play.exe "%OUT%\" >nul || goto fail
-for %%f in (index.html ai.html multiplayer.html tutorial.html style.css skin.css gameboard.png) do (
+for %%f in (index.html ai.html multiplayer.html tutorial.html style.css skin.css gameboard.png bgm.ogg) do (
   copy /y "%%f" "%PAYLOAD%\" >nul || goto fail
 )
 for %%f in (dist\*.js dist\*.map) do (

@@ -10,7 +10,7 @@
  *      初始棋子为将/帅或为空则不复苏；复苏成功则赋予「渎死」。
  *   4. 复苏时优先让同类型阵亡棋子回到棋盘，全部存活才额外生成新棋子。
  * - 渎死：施加后按原先生之印规则复苏一个己方棋子；为自己与新复苏的棋子
- *   赋予 2 回合初始之护。每轮（半回合）：若曼哈顿距离 ≤3 内存在（非自己、
+ *   赋予 2 回合初始之护。每轮：若曼哈顿距离 ≤3 内存在（非自己、
  *   非将帅）低于 75% 生命的己方棋子，则消耗 400 生命（最多扣到上限 33%，
  *   若会被扣到 33% 以下则钳制到 33%，本轮仍治疗后结束效果），在这些候选中
  *   取生命占比最低的至多 2 枚各回 500（并列按棋盘棋子创建顺序）。其他己方
@@ -45,7 +45,7 @@ import {
     TickActionStrategy,
 } from "./effect.js";
 import { showHealLink, showHealNumber } from "./healVisuals.js";
-import { recordTrajectoryAction } from "./ruleHooks.js";
+import { recordTrajectoryAction, runAfterPieceMoveHooks } from "./ruleHooks.js";
 import { giveInitialProtection } from "./initialProtection.js";
 import { reviveOne, revivePieceAt } from "./lifeMark.js";
 import { Piece, PieceType, pieces, spawnPiece } from "./piece.js";
@@ -261,7 +261,7 @@ registerTickActionFactory("DesecrationTickAction", () => new DesecrationTickActi
 
 const DESECRATION_DESCRIPTION = "超越生死之人的法术……";
 const DESECRATION_FULL_DESCRIPTION =
-    "效果持续期间：每轮（半回合）若曼哈顿距离 3 内（不含持有者自身）有生命低于上限 75% 的己方棋子（将/帅除外），" +
+    "效果持续期间：每轮若曼哈顿距离 3 内（不含持有者自身）有生命低于上限 75% 的己方棋子（将/帅除外），" +
     "持有者消耗 400 点生命（若扣后低于上限 33%，则钳制到 33%，并在本轮回复后结束），" +
     "从这些候选中优先选择生命占比最低的至多 2 枚（并列按棋子创建顺序），各回复 500 点生命。" +
     "其他己方棋子死亡时不再救活该棋子，而是随机一个在场的「渎死」结束，由失去该「渎死」的持有者获得「生死契约」；" +
@@ -482,7 +482,9 @@ export function castBathOfFire(team: string, rawPosition: Position) {
         if (empty !== null) {
             const from = animate ? screenPointOf(grid) : null;
             const to = animate ? screenPointOf(empty) : null;
+            const beforeExpel = Position.of(occupant.position);
             occupant.position = empty;
+            runAfterPieceMoveHooks(occupant, beforeExpel, true);
             occupant.draw();
             if (from !== null && to !== null) {
                 result.expel = { piece: occupant, from, to };

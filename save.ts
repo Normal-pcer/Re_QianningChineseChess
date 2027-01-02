@@ -30,7 +30,7 @@ const saves: SaveEntry[] = [];
 let baseRound = 0;
 /**
  * 严格快照悔棋模式（「逆时之人」回溯后启用）：
- * 每个可行动半回合在回合规则结算完后、玩家操作前记录一份 rulesApplied=true 快照，
+ * 每个可行动的轮在回合规则结算完后、玩家操作前记录一份 rulesApplied=true 快照，
  * 下标严格与 round - baseRound 一一对应，悔棋不再重跑回合规则。
  */
 let strictPostRuleSaves = false;

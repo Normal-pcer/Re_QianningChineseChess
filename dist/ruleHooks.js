@@ -89,13 +89,16 @@ export function runSwapTargets(piece) {
     }
     return out;
 }
-/** 棋子位置变化（含击退、击杀追击、走子）后触发，用来同步空之隙/裂空状态。 */
+/**
+ * 棋子位置变化（含击退、击杀追击、走子）后触发，用来同步空之隙/裂空状态。
+ * fromPosition 为移动前的位置；forced 为 true 表示击退 / 追击 / 技能位移等被动位移（非主动走子）。
+ */
 export function registerAfterPieceMoveHook(hook) {
     afterMoveHooks.push(hook);
 }
-export function runAfterPieceMoveHooks(piece) {
+export function runAfterPieceMoveHooks(piece, fromPosition, forced) {
     for (const hook of afterMoveHooks.slice())
-        hook(piece);
+        hook(piece, fromPosition, forced);
 }
 /** 追忆自动重演期间接管输入：返回 true 时拦截玩家手动点击/出牌/抽卡/悔棋。 */
 export function setScriptedInputBlocker(blocker) {

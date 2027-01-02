@@ -678,6 +678,30 @@ body {
     transform: translate(-50%, -50%);
 }
 
+/* 击退预测箭头：从目标原位置指向击退落点，配合 .blink 与高亮物件同步闪烁 */
+.repel-arrow {
+    position: absolute;
+    height: 0.7vh;
+    min-height: 4px;
+    background-color: rgba(255, 104, 26, 0.92);
+    border: 1px solid rgba(110, 32, 0, 0.9);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    z-index: 6;
+}
+
+.repel-arrow::after {
+    content: "";
+    position: absolute;
+    right: -0.6vw;
+    top: 50%;
+    transform: translateY(-50%);
+    border-top: 0.95vh solid transparent;
+    border-bottom: 0.95vh solid transparent;
+    border-left: 0.95vw solid rgba(255, 104, 26, 0.95);
+    filter: drop-shadow(0 0 1px rgba(110, 32, 0, 0.95));
+}
+
 /* 完整描述文本框：卡面和状态效果列表只放简略文字 */
 /* 位置由 descriptionPanel 贴在卡牌/状态效果旁边，这里只负责尺寸与外观 */
 #description-panel {
@@ -1936,7 +1960,7 @@ body {
     animation: reconstruct-entry-blink 2.8s ease-in-out infinite;
 }
 
-/* ================= 重构：粒子分三团 → 常态卡三选一 ================= */
+/* ================= 重构：粒子分四团 → 2×2 四张大卡四选一 ================= */
 .reconstruct-overlay {
     position: fixed;
     inset: 0;
@@ -1999,21 +2023,35 @@ body {
 .reconstruct-choices {
     position: relative;
     z-index: 4;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(2, 25vh);
+    grid-template-rows: repeat(2, 35vh);
+    column-gap: 2.4vh;
+    row-gap: 2vh;
     align-items: center;
-    justify-content: center;
-    gap: 2.4vh;
+    justify-items: center;
 }
 
-/* 常态技能卡尺寸完全沿用 .action-card-frame，只补交互反馈 */
-.reconstruct-product-card {
-    position: relative;
+/*
+ * 2×2 排布的四张产物卡沿用悬浮大卡的「大卡」样式与尺寸（宽 25vh、高 35vh），
+ * 与 reconstruct.ts 中 clusterCenters 的粒子落点保持一致。
+ * 选择器带 .reconstruct-overlay 以覆盖大卡通用的初始隐藏态并补上交互反馈。
+ */
+.reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card {
+    width: 25vh;
+    max-width: none;
+    height: 35vh;
+    max-height: 35vh;
+    min-height: 0;
+    margin: 0;
+    opacity: 1;
+    transform: none;
     cursor: pointer;
+    animation: reconstruct-card-emerge 320ms ease-out backwards;
     transition:
         transform 180ms ease-out,
         box-shadow 180ms ease-out,
         opacity 220ms ease-out;
-    animation: reconstruct-card-emerge 320ms ease-out both;
 }
 
 .reconstruct-choices .reconstruct-product-card:nth-child(2) {
@@ -2024,17 +2062,21 @@ body {
     animation-delay: 90ms;
 }
 
-.reconstruct-product-card:hover {
+.reconstruct-choices .reconstruct-product-card:nth-child(4) {
+    animation-delay: 135ms;
+}
+
+.reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card:hover {
     transform: translateY(-8px);
 }
 
-.reconstruct-product-card.is-chosen {
+.reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card.is-chosen {
     transform: translateY(-8px) scale(1.06);
     border-color: #d99b26;
     box-shadow: 0 0 18px rgba(240, 180, 60, 0.7);
 }
 
-.reconstruct-product-card.is-unpicked {
+.reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card.is-unpicked {
     opacity: 0.2;
     pointer-events: none;
 }
@@ -2042,16 +2084,17 @@ body {
 @keyframes reconstruct-card-emerge {
     from {
         opacity: 0;
-        transform: scale(0.72) translateY(12px);
+        transform: scale(0.86) translateY(1vh);
     }
     to {
         opacity: 1;
-        transform: scale(1) translateY(0);
+        transform: none;
     }
 }
 
 /* 放大的悬浮卡：宽度约 2.8 倍，标题 2.5vh / 描述 1.35vh / 故事 1.25vh，高度按内容自适应 */
-.card-showcase .action-card-frame.card-showcase-card {
+.card-showcase .action-card-frame.card-showcase-card,
+.reconstruct-choices .action-card-frame.card-showcase-card {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -2490,11 +2533,115 @@ body.low-perf .action-card-frame.legendary-crack .action-card-description,
 body.low-perf .card-showcase-card.legendary-crack .action-card-description {
     color: #fed7aa !important;
 }
-/* 低性能模式下重构提示保持常亮（全局规则已关掉闪烁动画），三卡也不播放浮现动画 */
+/* 低性能模式下重构提示保持常亮（全局规则已关掉闪烁动画），四张大卡也不播放浮现动画 */
 body.low-perf .card-reconstruct-entry,
 body.low-perf .card-confirm-hint {
     opacity: 1 !important;
 }
 body.low-perf .reconstruct-product-card {
     animation: none !important;
+}
+
+/* ================= 背景音乐：左下角音量滑杆 ================= */
+
+#bgm-control {
+    position: fixed;
+    left: 1vw;
+    bottom: 1.2vh;
+    z-index: 75;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    box-sizing: border-box;
+    padding: 0.3rem 0.65rem 0.3rem 0.35rem;
+    border: 1px solid #d8bb86;
+    border-radius: 999px;
+    background: #fdf6e8;
+    color: #6b4a1f;
+    font-family: inherit;
+    font-size: 0.8rem;
+    line-height: 1;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* 对局页左下角有回合进度条 / 教程按钮，整体抬到它们上方 */
+#bgm-control.bgm-with-panel {
+    left: 1.15vw;
+    bottom: 64px;
+}
+
+#bgm-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 1.55rem;
+    height: 1.55rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+#bgm-toggle:hover {
+    background: rgba(176, 125, 56, 0.16);
+}
+
+#bgm-toggle:focus-visible {
+    outline: 2px solid #b07d38;
+    outline-offset: 1px;
+}
+
+#bgm-toggle svg {
+    display: block;
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+#bgm-toggle .bgm-icon-off {
+    display: none;
+}
+
+#bgm-control.is-muted #bgm-toggle .bgm-icon-on {
+    display: none;
+}
+
+#bgm-control.is-muted #bgm-toggle .bgm-icon-off {
+    display: block;
+}
+
+#bgm-control.is-muted #bgm-toggle {
+    color: #a08a6a;
+}
+
+#bgm-volume {
+    width: 104px;
+    height: 1.1rem;
+    margin: 0;
+    padding: 0;
+    accent-color: #b07d38;
+    cursor: pointer;
+}
+
+#bgm-volume:focus-visible {
+    outline: 2px solid #b07d38;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+#bgm-volume-label {
+    flex: none;
+    min-width: 2.9em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+#bgm-control.bgm-error {
+    opacity: 0.55;
 }

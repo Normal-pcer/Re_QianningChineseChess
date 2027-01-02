@@ -140,7 +140,7 @@ function renderStatus() {
     }
     else {
         seatEl.className = `online-seat ${team}`;
-        seatEl.innerText = `我的座位：${team === "red" ? "红方（先手）" : "黑方（后手）"}`;
+        seatEl.innerText = `我的座位：${team === "red" ? "红方（先行）" : "黑方（后行）"}`;
     }
     // 当前该谁行动
     if (status?.fatal) {

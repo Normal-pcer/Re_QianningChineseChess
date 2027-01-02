@@ -20,7 +20,7 @@ import { lootCard } from "./cardLooting.js";
 import { recall } from "./save.js";
 import { isInteractionLocked, waitUntilInteractable } from "./interactionLock.js";
 import { playSettlementAnimation } from "./settlementAnimation.js";
-/** 玩家执红先手，AI 执黑。 */
+/** 玩家执红先行，AI 执黑。 */
 const HUMAN_TEAM = Team.Red;
 const AI_TEAM = Team.Black;
 /** AI 思考与行动的停顿（毫秒），让玩家看得清发生了什么。 */

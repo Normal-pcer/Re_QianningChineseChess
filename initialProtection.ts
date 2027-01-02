@@ -15,10 +15,10 @@ const PROTECTION_DEFENSE = 11000;
 
 /**
  * 给单个棋子施加初始之护。
- * @param rounds 持续多少个「回合」（双方各行动一次算一回合），内部按 2 手换算。
+ * @param rounds 持续多少个「回合」，内部按 2 轮换算。
  */
 export function giveInitialProtection(piece: Piece, rounds: number) {
-    // AttributeModifier 的过期回合号是相对当前回合推算的，因此这里直接传手数即可。
+    // AttributeModifier 的过期回合号是相对当前回合推算的，因此这里直接传轮数即可。
     const modifier = new AttributeModifier(PROTECTION_DEFENSE, rounds * 2);
     piece.defense.area(0).modify(modifier);
     piece.pushEffects(

@@ -341,7 +341,7 @@ if (page === "ai") {
         `红方手牌列表渲染了 ${elementById("red-action-cards-list").children.length} 项`
     );
 
-    // 反悔一手：应当回到红方的回合
+    // 反悔一轮：应当回到红方的回合
     console.log = () => {};
     elementById("recall-button").onclick();
     console.log = originalLog;

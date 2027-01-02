@@ -168,9 +168,9 @@ for (let game = 0; game < games; game++) {
     let draws = 0;
     let cardUses = 0;
     let illegal = 0;
-    /** 没有任何攻击可选的手数。 */
+    /** 没有任何攻击可选的轮数。 */
     let noAttackPlies = 0;
-    /** 连续无攻击手数的最长值。 */
+    /** 连续无攻击轮数的最长值。 */
     let longestNoAttack = 0;
     let noAttackStreak = 0;
     /** 本局复苏过多少棋子。 */
@@ -270,7 +270,7 @@ for (let game = 0; game < games; game++) {
         `第 ${game + 1} 局：${conclusion}` +
             `  回合 ${roundModule.round}  攻击 ${attacks}  移动 ${moves}（本可攻击却移动 ${missedAttacks}）` +
             `  抽卡 ${draws}  用卡 ${cardUses}  非法行动 ${illegal}` +
-            `  残存车马炮 ${attackersLeft}  无攻击手 ${noAttackPlies}/${roundModule.round}`
+            `  残存车马炮 ${attackersLeft}  无攻击轮 ${noAttackPlies}/${roundModule.round}`
     );
     if (victory !== null) decisive++;
 
@@ -310,7 +310,7 @@ out(
 out(
     `生之印：赋予 ${totalGranted} 枚  被夺取 ${totalStolen} 枚  复苏 ${totalRevived} 次  结算放弃 ${totalFailed} 次\n` +
         `终局平均残存车马炮：${(totalAttackers / games).toFixed(2)} / 12` +
-        `  无攻击手数占比：${((totalNoAttack / Math.max(1, totalPlies)) * 100).toFixed(1)}%` +
+        `  无攻击轮数占比：${((totalNoAttack / Math.max(1, totalPlies)) * 100).toFixed(1)}%` +
         `  最长连续无攻击：${longestNoAttackOverall}`
 );
 out(failures === 0 ? "✅ 自测通过：没有崩溃、没有非法行动" : `❌ 有 ${failures} 局出现非法行动`);

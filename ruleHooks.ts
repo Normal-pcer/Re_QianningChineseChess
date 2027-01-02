@@ -11,6 +11,7 @@ import type { Position } from "./position.js";
 type PositionHook = (piece: Piece) => Position[];
 type PieceListHook = (piece: Piece) => Piece[];
 type SyncHook = (piece: Piece) => void;
+type AfterMoveHook = (piece: Piece, fromPosition?: Position, forced?: boolean) => void;
 
 const extraMoveHooks: PositionHook[] = [];
 const extraAttackHooks: PositionHook[] = [];
@@ -30,7 +31,7 @@ export function runSwapExecute(a: Piece, b: Piece): boolean {
     return false;
 }
 
-const afterMoveHooks: SyncHook[] = [];
+const afterMoveHooks: AfterMoveHook[] = [];
 const roundRulesHooks: Array<() => void> = [];
 const preRoundRulesHooks: Array<(round: number) => void> = [];
 
@@ -106,13 +107,16 @@ export function runSwapTargets(piece: Piece): Piece[] {
     return out;
 }
 
-/** 棋子位置变化（含击退、击杀追击、走子）后触发，用来同步空之隙/裂空状态。 */
-export function registerAfterPieceMoveHook(hook: SyncHook) {
+/**
+ * 棋子位置变化（含击退、击杀追击、走子）后触发，用来同步空之隙/裂空状态。
+ * fromPosition 为移动前的位置；forced 为 true 表示击退 / 追击 / 技能位移等被动位移（非主动走子）。
+ */
+export function registerAfterPieceMoveHook(hook: AfterMoveHook) {
     afterMoveHooks.push(hook);
 }
 
-export function runAfterPieceMoveHooks(piece: Piece) {
-    for (const hook of afterMoveHooks.slice()) hook(piece);
+export function runAfterPieceMoveHooks(piece: Piece, fromPosition?: Position, forced?: boolean) {
+    for (const hook of afterMoveHooks.slice()) hook(piece, fromPosition, forced);
 }
 
 /** 追忆自动重演期间接管输入：返回 true 时拦截玩家手动点击/出牌/抽卡/悔棋。 */
@@ -132,6 +136,8 @@ export type TrajectoryActionRecord =
           cardId: string;
           targetKind: "piece" | "position" | "none";
           targetPieceId?: string;
+          /** 需要两枚棋子的卡牌（如「移花接木」）的第二目标棋子 id。 */
+          secondTargetPieceId?: string;
           x?: number;
           y?: number;
       }

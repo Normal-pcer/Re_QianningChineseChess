@@ -250,7 +250,7 @@ export function showCardShowcase(
             entry.setAttribute("type", "button");
             entry.setAttribute(
                 "title",
-                "牺牲这张卡，重新随机抽取三种不同卡牌并任选其一（必须选择，选完结束本回合）"
+                "牺牲这张卡，重新随机抽取四种不同卡牌并任选其一（必须选择，选完结束本回合）"
             );
         }
         entry.addEventListener("click", (event: Event) => {

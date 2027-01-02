@@ -44,6 +44,10 @@
             html.guided-tutorial-active #tutorial-dock {
                 display: none !important;
             }
+            /* 伪装阶段回合进度条隐藏，音量控件直接贴左下角，不压住棋子档案的属性行 */
+            html.guide-pretend-ui.guided-tutorial-active #bgm-control {
+                bottom: 1.6vh;
+            }
             html.guided-tutorial-active .card-reconstruct-entry {
                 display: none !important;
             }
@@ -892,5 +896,6 @@
         </div>
 
         <script src="./dist/tutorial.js" type="module"></script>
+            <script src="./dist/bgm.js" type="module"></script>
     </body>
 </html>

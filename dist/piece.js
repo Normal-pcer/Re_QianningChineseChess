@@ -361,9 +361,10 @@ class Piece {
     }
     /**
      * 移动到指定位置，并自动重绘以更新位置。
+     * @param forced 是否为击退、追击等被动位移（被动位移不会触发依赖主动走子的投送效果）。
      * @returns 是否移动成功。失败的原因可能为目标位置已经有棋子。
      */
-    move(targetPosition) {
+    move(targetPosition, forced = false) {
         if (this.dead)
             return false;
         let target;
@@ -383,8 +384,9 @@ class Piece {
         }
         if (target.owner !== null)
             return false;
+        const fromPosition = Position.of(this.position);
         this.position = target;
-        runAfterPieceMoveHooks(this);
+        runAfterPieceMoveHooks(this, fromPosition, forced);
         this.draw();
         return true;
     }

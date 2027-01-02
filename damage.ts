@@ -159,13 +159,13 @@ export class Damage {
         this.targetPositionBefore = Position.of(position);
         showEffect(this, this.target.position);
         if (this.target.damaged(this) === true) {
-            this.source?.move(position);
+            this.source?.move(position, true);
         } else {
             // 空之隙（方格内部半整数坐标）中的棋子不受任何击退；同时不触发非致死前压进入异常位置。
             if (!this.target.position.isVoidInterior()) {
                 let virtualMarker = Piece.virtualPiece(this.target.position);
-                this.source ? this.target.move(this.repelTarget(this.source, this.target)) : null;
-                this.source?.move(this.quasiMoveTarget(this.source, virtualMarker));
+                this.source ? this.target.move(this.repelTarget(this.source, this.target), true) : null;
+                this.source?.move(this.quasiMoveTarget(this.source, virtualMarker), true);
             }
         }
         TriggerManager.trigger(DamageTrigger.event, this);

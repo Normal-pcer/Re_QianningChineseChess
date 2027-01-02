@@ -1,7 +1,7 @@
 /**
  * 与 GPT 对战入口。
  *
- * 玩家执红先手，GPT 执黑。棋盘、摆子、初始之护、触发器、选子系统全部复用
+ * 玩家执红先行，GPT 执黑。棋盘、摆子、初始之护、触发器、选子系统全部复用
  * gameSetup.ts / selection.ts，整体骨架与 ai.ts（人机对战）一致；
  * 唯一的区别是「黑方回合」：不再由 aiEngine 本地决定行动，而是把当前局面
  * 发布给本地对局桥（tools/gpt-relay.mjs，页面与桥同源），等 GPT 通过桥
@@ -31,7 +31,7 @@ import { isInteractionLocked, waitUntilInteractable } from "./interactionLock.js
 import { playSettlementAnimation } from "./settlementAnimation.js";
 import { captureWorld } from "./snapshot.js";
 
-/** 玩家执红先手，GPT 执黑。 */
+/** 玩家执红先行，GPT 执黑。 */
 const HUMAN_TEAM = Team.Red;
 const GPT_TEAM = Team.Black;
 

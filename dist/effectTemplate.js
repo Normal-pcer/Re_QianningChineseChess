@@ -85,12 +85,14 @@ export class WeaknessEffectTemplate extends StatusEffectTemplate {
         super("虚弱", "weakness");
     }
     getDescription(level) {
-        return `攻击力降低 ${Math.round(10 + level * 10)}%`;
+        return `攻击力降低 ${Math.round(20 + level * 20)}%，防御力降低 ${Math.round(25 + level * 25)}%`;
     }
     onApply(target, level, expire) {
-        let modifier = new AttributeModifier(-(10 + level * 10) / 100, expire, null);
-        target.attackDamage.area(1).modify(modifier);
-        return [modifier];
+        const attackModifier = new AttributeModifier(-(20 + level * 20) / 100, expire, null);
+        const defenseModifier = new AttributeModifier(-(25 + level * 25) / 100, expire, null);
+        target.attackDamage.area(1).modify(attackModifier);
+        target.defense.area(1).modify(defenseModifier);
+        return [attackModifier, defenseModifier];
     }
 }
 let RegenerationTickAction = class RegenerationTickAction extends TickActionStrategy {
@@ -101,9 +103,9 @@ let RegenerationTickAction = class RegenerationTickAction extends TickActionStra
     }
     action(target) {
         let limit = target.maxHealth.result;
-        let scale = 0.03 + this.level * 0.03;
+        let heal = limit * (0.025 * this.level) + 60 * this.level;
         const before = target.health;
-        target.health = Math.min(target.health + scale * limit, limit);
+        target.health = Math.min(target.health + heal, limit);
         if (!target.dead && target.health > before) {
             showHealNumber(target, target.health - before);
         }
@@ -116,12 +118,13 @@ RegenerationTickAction = __decorate([
     TypeRegistry.register(),
     __metadata("design:paramtypes", [Number])
 ], RegenerationTickAction);
+export { RegenerationTickAction };
 export class RegenerationEffectTemplate extends StatusEffectTemplate {
     constructor() {
         super("生命恢复", "regeneration");
     }
     getDescription(level) {
-        return `每回合回复生命值，相当于 ${3 + level * 3}% 生命值上限。`;
+        return `每一轮回复 ${2.5 * level}% 生命值上限 + ${60 * level} 点生命值。`;
     }
     onApply(target, level, expire) {
         return [];

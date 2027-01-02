@@ -7,23 +7,23 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var AreaGunActionStrategy_1;
+var CavalryRaidActionStrategy_1;
 import { AttributeModifier } from "./attributeProvider.js";
 import { returnCardById } from "./cardLooting.js";
 import { castCardToTarget, hideCardShowcase, screenPointOfPiece, } from "./cardShowcase.js";
 import { Damage } from "./damage.js";
 import { DamageType } from "./damageType.js";
-import { defaultQuasiMoveTargets, repelSuccessProbability } from "./defaultDamageBehaviors.js";
-import { filterGrids, ray } from "./defaultMovingBehaviors.js";
-import { StatusEffect } from "./effect.js";
-import { PotionEffectTemplate, RegenerationEffectTemplate, StrengthEffectTemplate, WeaknessEffectTemplate, } from "./effectTemplate.js";
+import { defaultQuasiMoveTargets, defaultRepelTargets, repelSuccessProbability, } from "./defaultDamageBehaviors.js";
+import { DefaultMovingBehaviors, filterGrids, ray } from "./defaultMovingBehaviors.js";
+import { registerTickActionFactory, StatusEffect, TickActionStrategy, } from "./effect.js";
+import { PotionEffectTemplate, RegenerationEffectTemplate, RegenerationTickAction, StrengthEffectTemplate, WeaknessEffectTemplate, } from "./effectTemplate.js";
 import { showHealNumber } from "./healVisuals.js";
-import { recordTrajectoryAction } from "./ruleHooks.js";
-import { damageFloatLimit, Piece, PieceType } from "./piece.js";
+import { recordTrajectoryAction, registerAfterPieceMoveHook, runAfterPieceMoveHooks, } from "./ruleHooks.js";
+import { damageFloatLimit, Piece, PieceType, pieces } from "./piece.js";
 import { PieceActionStrategy, PieceAttackingStrategy, PieceMovingStrategy, } from "./pieceStrategy.js";
 import { Position } from "./position.js";
 import { fixedRandom } from "./random.js";
-import { getCurrentTeam, round } from "./round.js";
+import { getCurrentTeam, nextRound, round } from "./round.js";
 import { getCurrentSelection, ItemType, SelectionManager, setCurrentSelection, SingleSelection, } from "./selection.js";
 import { Serializable, TypeRegistry } from "./serialize.js";
 import { TriggerManager, DamageTrigger, registerTriggerCodec } from "./trigger.js";
@@ -60,11 +60,11 @@ export class ActionCard extends Serializable {
         this.onApply();
     }
     /** 供「追忆」轨迹复判：卡牌当前对给定目标（棋子或格点）是否满足目标条件（不检查手牌与存活，由调用方判）。 */
-    canTarget(_target) {
+    canTarget(_target, _secondTarget) {
         return true;
     }
     /** 供「追忆」轨迹重放：不经过选子器，直接对指定目标执行卡牌效果。 */
-    applyTarget(_target) {
+    applyTarget(_target, _secondTarget) {
         this.onApply();
     }
 }
@@ -222,7 +222,14 @@ let LimitlessHorseActionCard = class LimitlessHorseActionCard extends SelectorAc
     constructor() {
         super("一马平川", "limitlessHorse", "持续 3 回合 - 马的行动不再受「蹩马腿」限制", PieceType.Horse);
     }
+    isValidTarget(piece) {
+        // 「一马平川」与「马踏连营」不可叠加在同一枚棋子上。
+        return !hasActiveStatusEffect(piece, CAVALRY_RAID_ID) && super.isValidTarget(piece);
+    }
     final(target) {
+        // 已有「马踏连营」时不生效，避免两种效果叠加。
+        if (hasActiveStatusEffect(target, CAVALRY_RAID_ID))
+            return;
         let attackingModifier = new AttributeModifier(new LimitlessHorseAttackingStrategy(), 3 * 2);
         let movingModifier = new AttributeModifier(new LimitlessHorseMovingStrategy(), 3 * 2);
         let effect = new StatusEffect("一马平川", "limitlessHorse", "马的行动不再受「蹩马腿」限制", [attackingModifier, movingModifier]);
@@ -238,10 +245,10 @@ LimitlessHorseActionCard = __decorate([
 export { LimitlessHorseActionCard };
 let WeaknessPotionActionCard = class WeaknessPotionActionCard extends SelectorActionCard {
     constructor() {
-        super("虚弱药水", "weaknessPotion", "持续 3 回合 - 选中棋子的攻击力降低 20%");
+        super("虚弱药水", "weaknessPotion", "持续 5 回合 - 选中棋子的攻击力降低 40%，防御力降低 50%");
     }
     final(target) {
-        new WeaknessEffectTemplate().apply(target, 1, 3 * 2);
+        new WeaknessEffectTemplate().apply(target, 1, 5 * 2);
     }
 };
 WeaknessPotionActionCard = __decorate([
@@ -251,11 +258,11 @@ WeaknessPotionActionCard = __decorate([
 export { WeaknessPotionActionCard };
 let InstantHealthPotionActionCard = class InstantHealthPotionActionCard extends SelectorActionCard {
     constructor() {
-        super("治疗药水", "instantHealthPotion", "选中棋子回复 600 点生命值");
+        super("治疗药水", "instantHealthPotion", "选中棋子回复 800 点生命值");
     }
     final(target) {
         const before = target.health;
-        target.health = Math.min(target.health + 600, target.maxHealth.result);
+        target.health = Math.min(target.health + 800, target.maxHealth.result);
         if (target.health > before)
             showHealNumber(target, target.health - before);
         target.draw(); // 直接重绘棋子
@@ -268,10 +275,12 @@ InstantHealthPotionActionCard = __decorate([
 export { InstantHealthPotionActionCard };
 let RegenerationPotionActionCard = class RegenerationPotionActionCard extends SelectorActionCard {
     constructor() {
-        super("再生药水", "regenerationPotion", "持续 3 回合 - 选中棋子每回合回复 6% 生命值");
+        super("再生药水", "regenerationPotion", "持续 3 回合 - 选中棋子每一轮回复 2.5% 生命值上限 + 60 点生命值");
     }
     final(target) {
+        // 回复次数为持续回合数的两倍：3 回合覆盖 6 轮，施加当轮立即回复一次，之后每轮再回复一次，共 6 次。
         new RegenerationEffectTemplate().apply(target, 1, 3 * 2);
+        new RegenerationTickAction(1).action(target);
     }
 };
 RegenerationPotionActionCard = __decorate([
@@ -368,17 +377,86 @@ SuperLaughingActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], SuperLaughingActionCard);
 export { SuperLaughingActionCard };
+/** 「千年宝鼎」状态效果 id（重量加成，持续 3 回合）。 */
+export const THOUSAND_YEAR_TRIPOD_ID = "thousandYearTripod";
+/** 「万年古钟」状态效果 id（按己方轮次叠防御，移动即失效）。 */
+export const TEN_THOUSAND_YEAR_BELL_ID = "tenThousandYearBell";
+/** 「万年古钟」每次未移动结算时提供的防御力。 */
+export const TEN_THOUSAND_YEAR_BELL_DEFENSE_STEP = 300;
+const BELL_TRIPOD_DESCRIPTION = "持续 3 回合 - 选中棋子重量提升 6000%；对己方棋子提供防御加成。";
+const BELL_TRIPOD_FULL_DESCRIPTION = "为选中的棋子施加「千年宝鼎」「万年古钟」的状态效果。" +
+    "「千年宝鼎」：持续 3 回合，选中棋子的重量提升 6000%；" +
+    "「万年古钟」：每一个自己的轮次，如果棋子没有移动，提升300点防御力；" +
+    "效果持续直到棋子由于任何原因发生移动（包括被击退、被驱逐等）。" +
+    "如果选中了敌方棋子，则不施加「万年古钟」效果。";
+const ANCIENT_BELL_DESCRIPTION = "每一个自己的轮次，如果棋子没有移动，提升300点防御力；" +
+    "效果持续直到棋子由于任何原因发生移动（包括被击退、被驱逐等）。";
+let TenThousandYearBellTickAction = class TenThousandYearBellTickAction extends TickActionStrategy {
+    action(piece, effect) {
+        if (effect === undefined || piece.dead)
+            return;
+        // 只在持有者自己阵营的轮次结算；能活到此刻说明自上轮检查以来未发生任何移动。
+        if (getCurrentTeam() !== piece.team)
+            return;
+        const modifier = new AttributeModifier(TEN_THOUSAND_YEAR_BELL_DEFENSE_STEP, Infinity, null);
+        piece.defense.area(0).modify(modifier);
+        effect.addRelatedModifier(modifier);
+        piece.draw();
+    }
+};
+TenThousandYearBellTickAction = __decorate([
+    TypeRegistry.register()
+], TenThousandYearBellTickAction);
+export { TenThousandYearBellTickAction };
+registerTickActionFactory("TenThousandYearBellTickAction", () => new TenThousandYearBellTickAction());
+/** 移除棋子身上的「万年古钟」及其累计的全部防御加成。 */
+export function removeAncientBell(piece) {
+    const matched = piece.statusEffects.filter((effect) => effect.id === TEN_THOUSAND_YEAR_BELL_ID);
+    if (matched.length === 0)
+        return false;
+    for (const effect of matched) {
+        effect.disable();
+        const index = piece.statusEffects.indexOf(effect);
+        if (index >= 0)
+            piece.statusEffects.splice(index, 1);
+    }
+    piece.pruneModifiers();
+    piece.draw();
+    return true;
+}
+// 任何原因导致的位置变化（走子、击退、追击、技能推动、驱逐等）都会结束「万年古钟」。
+registerAfterPieceMoveHook((piece, fromPosition) => {
+    if (piece.dead)
+        return;
+    if (fromPosition !== undefined &&
+        fromPosition.x === piece.position.x &&
+        fromPosition.y === piece.position.y) {
+        return;
+    }
+    removeAncientBell(piece);
+});
 let WithBellAndTripodActionCard = class WithBellAndTripodActionCard extends SelectorActionCard {
     constructor() {
-        super("戴钟之鼎", "withBellAndTripod", "持续 3 回合 - 选中棋子重量提升 6000%。");
+        super("戴钟之鼎", "withBellAndTripod", BELL_TRIPOD_DESCRIPTION, PieceType.None, BELL_TRIPOD_FULL_DESCRIPTION);
+    }
+    isValidTarget(piece) {
+        return !piece.dead;
     }
     final(piece) {
-        let modifier = new AttributeModifier(60, 3 * 2);
-        let effect = new StatusEffect("戴钟之鼎", "withBellAndTripod", "重量提升 6000%。", [
-            modifier,
-        ]);
-        piece.weight.area(1).modify(modifier);
-        piece.pushEffects(effect);
+        if (piece.dead)
+            return;
+        // 千年宝鼎：持续 3 回合（6 轮）重量提升 6000%
+        const tripodModifier = new AttributeModifier(60, 3 * 2);
+        const tripodEffect = new StatusEffect("千年宝鼎", THOUSAND_YEAR_TRIPOD_ID, "重量提升 6000%", [tripodModifier], null, 3 * 2, -1);
+        piece.weight.area(1).modify(tripodModifier);
+        piece.pushEffects(tripodEffect);
+        // 万年古钟：仅对己方棋子施加
+        if (piece.team === getCurrentTeam()) {
+            const bellEffect = new StatusEffect("万年古钟", TEN_THOUSAND_YEAR_BELL_ID, ANCIENT_BELL_DESCRIPTION, [], null, Infinity, null);
+            bellEffect.setTickAction(new TenThousandYearBellTickAction());
+            piece.pushEffects(bellEffect);
+        }
+        piece.draw();
     }
 };
 WithBellAndTripodActionCard = __decorate([
@@ -463,53 +541,59 @@ DeterminedResistanceActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], DeterminedResistanceActionCard);
 export { DeterminedResistanceActionCard };
+/** 「威震四方」溅射伤害倍率。 */
+const AREA_GUN_SPREAD_SCALE = 0.4;
+/** 「威震四方」溅射伤害类型。 */
+const AREA_GUN_SPREAD_TYPE = DamageType.Ranged;
+/**
+ * 构造一份与「威震四方」溅射完全相同的伤害对象：
+ * 基于攻击者 SimulateAttack（独立结算暴击与浮动），伤害乘 0.4、类型为 Ranged，
+ * source 为落点处的虚拟棋子（避免攻击者被击杀追击或前压移动），origin 为实际攻击者。
+ */
+function buildAreaSpreadDamage(attacker, target, centerPosition) {
+    // 模拟一个与中心格点重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
+    const explosionCenter = Piece.virtualPiece(centerPosition);
+    explosionCenter.team = attacker.team;
+    const object = attacker.SimulateAttack(target);
+    object.amount *= AREA_GUN_SPREAD_SCALE;
+    object.type = AREA_GUN_SPREAD_TYPE;
+    object.quasiMoveTarget = defaultQuasiMoveTargets[AREA_GUN_SPREAD_TYPE];
+    object.repelTarget = defaultRepelTargets[AREA_GUN_SPREAD_TYPE];
+    object.source = explosionCenter;
+    object.origin = attacker;
+    return object;
+}
+function applySpreadDamageToEnemyOnly(damageObject) {
+    if (damageObject.target.team === damageObject.source?.team)
+        return false;
+    damageObject.apply();
+    return true;
+}
+/** 中心格点周围上下左右四格的位置列表（不含中心本身）。 */
+function fourAdjacentPositions(centerPosition) {
+    return [
+        centerPosition.add(new Vector2(0, 1)),
+        centerPosition.add(new Vector2(0, -1)),
+        centerPosition.add(new Vector2(1, 0)),
+        centerPosition.add(new Vector2(-1, 0)),
+    ];
+}
 let AreaGunActionStrategy = class AreaGunActionStrategy extends PieceActionStrategy {
-    static { AreaGunActionStrategy_1 = this; }
-    /** 范围伤害的伤害倍率。 */
-    static spreadDamageScale = 0.4;
-    /** 范围伤害使用的伤害类型。 */
-    static spreadDamageType = DamageType.Ranged;
-    static applyDamageToEnemyOnly(damageObject) {
-        if (damageObject.target.team === damageObject.source?.team)
-            return false;
-        damageObject.apply();
-        return true;
-    }
     attack(thisPiece, targetCenter) {
-        const spreadDamageScale = AreaGunActionStrategy_1.spreadDamageScale;
-        const spreadDamageType = AreaGunActionStrategy_1.spreadDamageType;
-        let centerPosition = targetCenter.position;
-        let nearbyPositions = [
-            centerPosition.add(new Vector2(0, 1)),
-            centerPosition.add(new Vector2(0, -1)),
-            centerPosition.add(new Vector2(1, 0)),
-            centerPosition.add(new Vector2(-1, 0)),
-        ];
-        let targets = nearbyPositions
-            .map((pos) => {
-            return pos.owner;
-        })
+        const centerPosition = targetCenter.position;
+        const targets = fourAdjacentPositions(centerPosition)
+            .map((pos) => pos.owner)
             .filter((piece) => piece != null);
-        let centerDamageObject = thisPiece.SimulateAttack(targetCenter);
+        const centerDamageObject = thisPiece.SimulateAttack(targetCenter);
         centerDamageObject.origin = thisPiece;
         centerDamageObject.isAttack = true;
-        // 模拟一个与中心棋子重合的虚拟棋子，直接使用中心棋子作为攻击源会识别成攻击队友
-        let explosionCenter = Piece.virtualPiece(centerPosition);
-        explosionCenter.team = thisPiece.team; // 正确标识队伍，而不是None
-        let spreadDamageObjects = targets.map((target) => {
-            let object = thisPiece.SimulateAttack(target);
-            object.amount *= spreadDamageScale;
-            object.type = spreadDamageType;
-            object.source = explosionCenter;
-            object.origin = thisPiece; // 范围伤害仍归属于实际攻击者
-            return object;
-        });
+        const spreadDamageObjects = targets.map((target) => buildAreaSpreadDamage(thisPiece, target, centerPosition));
         // 先攻击外围，为击退腾出空间
-        spreadDamageObjects.forEach(AreaGunActionStrategy_1.applyDamageToEnemyOnly);
-        return AreaGunActionStrategy_1.applyDamageToEnemyOnly(centerDamageObject);
+        spreadDamageObjects.forEach(applySpreadDamageToEnemyOnly);
+        return applySpreadDamageToEnemyOnly(centerDamageObject);
     }
 };
-AreaGunActionStrategy = AreaGunActionStrategy_1 = __decorate([
+AreaGunActionStrategy = __decorate([
     TypeRegistry.register()
 ], AreaGunActionStrategy);
 let AreaGunActionCardEndTrigger = class AreaGunActionCardEndTrigger extends DamageTrigger {
@@ -663,13 +747,13 @@ let RampageActionStrategy = class RampageActionStrategy extends PieceActionStrat
             const destination = target.position.add(direction);
             if (!isOnBoardGrid(destination) || destination.owner !== null)
                 continue;
-            target.move(destination);
+            target.move(destination, true);
         }
         // 6. 车仍按原规则前压。主目标被击杀时，主伤害结算中车已经进入其原位置。
         if (!targetCenter.dead) {
             const virtualMarker = Piece.virtualPiece(mainTargetPosition);
             const destination = defaultQuasiMoveTargets[thisPiece.damageType](thisPiece, virtualMarker);
-            thisPiece.move(destination);
+            thisPiece.move(destination, true);
         }
         return true;
     }
@@ -719,6 +803,601 @@ RampageActionCard = __decorate([
     __metadata("design:paramtypes", [])
 ], RampageActionCard);
 export { RampageActionCard };
+/* ------------------------------ 移花接木 ------------------------------ */
+const GRAFTING_ID = "grafting";
+const GRAFTING_NAME = "移花接木";
+const GRAFTING_DESCRIPTION = "选择两枚己方棋子 - 交换二者的状态效果，并令其负面效果的持续时间减少 1~3 轮。";
+const GRAFTING_FULL_DESCRIPTION = "选择任意两枚己方棋子（不能相同），交换二者身上的全部状态效果。" +
+    "「裂空」「逆时」、四种印记（生/死/时/空）以及将/帅无法获得的「噬生」不会被交换。" +
+    "交换后，两枚棋子身上的负面效果持续时间各随机减少 1~3 轮；持续时间不足时立即失效。";
+/** 固定在原持有者身上、不参与交换的状态效果 id（位置绑定 / 全局规则绑定 / 印记机制）。 */
+const GRAFTING_FIXED_EFFECT_IDS = new Set([
+    "crack",
+    "retrograde",
+    "lifeMark",
+    "deathMark",
+    "timeMark",
+    "spaceMark",
+]);
+/** 将 / 帅无法获得的「噬生」效果 id。 */
+const GRAFTING_MASTER_FORBIDDEN_EFFECT_ID = "devour";
+/** 棋子的所有属性提供器，用于在交换状态效果时迁移相关修饰器。 */
+function pieceAttributeProviders(piece) {
+    return [
+        piece.maxHealth,
+        piece.attackDamage,
+        piece.defense,
+        piece.criticalRate,
+        piece.criticalDamage,
+        piece.weight,
+        piece.movingDestinationsCallbackProvider,
+        piece.attackingTargetsCallback,
+        piece.attackActionCallbackProvider,
+    ];
+}
+/** 把效果关联的修饰器从 from 的对应乘区迁移到 to 的相同乘区。 */
+function moveEffectModifiers(effect, from, to) {
+    const fromProviders = pieceAttributeProviders(from);
+    const toProviders = pieceAttributeProviders(to);
+    for (const modifier of effect.relatedModifiers) {
+        if (!modifier)
+            continue;
+        for (let providerIndex = 0; providerIndex < fromProviders.length; providerIndex++) {
+            const fromAreas = fromProviders[providerIndex].multiplicationAreas;
+            for (let areaIndex = 0; areaIndex < fromAreas.length; areaIndex++) {
+                const modifiers = fromAreas[areaIndex].modifiers;
+                const index = modifiers.indexOf(modifier);
+                if (index < 0)
+                    continue;
+                modifiers.splice(index, 1);
+                // NumberAttributeProvider.area(index) 会自动补建缺失的乘区。
+                toProviders[providerIndex].area(areaIndex).modifiers.push(modifier);
+            }
+        }
+    }
+}
+/** 把引用了该效果的触发器改绑到新的持有者（如高射炮 / 威震四方 / 横冲直撞 / 决意流搏）。 */
+function rebindEffectTriggers(effect, from, to) {
+    for (const trigger of TriggerManager.triggers) {
+        const bound = trigger;
+        if (bound.effect === effect && bound.piece === from) {
+            bound.piece = to;
+        }
+    }
+}
+/** 该效果能否从当前持有者交换给 to。 */
+function canExchangeEffect(effect, to) {
+    if (GRAFTING_FIXED_EFFECT_IDS.has(effect.id))
+        return false;
+    if (effect.id === GRAFTING_MASTER_FORBIDDEN_EFFECT_ID && to.type === PieceType.Master) {
+        return false;
+    }
+    return true;
+}
+/** 对一枚棋子身上的负面效果各减少随机 1~3 轮持续时间，并清理因此失效的效果。 */
+function shortenNegativeEffects(piece) {
+    for (const effect of piece.statusEffects) {
+        if (!effect.available || !effect.isNegative())
+            continue;
+        if (!Number.isFinite(effect.expire))
+            continue;
+        const roll = fixedRandom("graftingDuration", round, piece.id, effect.id);
+        const reduction = 1 + Math.floor(roll * 3);
+        effect.expire = effect.expire - reduction;
+    }
+    const kept = [];
+    for (const effect of piece.statusEffects) {
+        if (effect.available) {
+            kept.push(effect);
+        }
+        else {
+            effect.disable();
+        }
+    }
+    piece.statusEffects = kept;
+    piece.pruneModifiers();
+    piece.draw();
+}
+/**
+ * 交换两枚己方棋子的状态效果，并缩短其负面效果的持续时间。
+ * 效果对象、关联修饰器与触发器一并迁移，持续回合数保持不变。
+ */
+export function exchangeStatusEffects(first, second) {
+    if (first === second || first.dead || second.dead)
+        return;
+    const firstEffects = first.statusEffects.slice();
+    const secondEffects = second.statusEffects.slice();
+    const firstToSecond = firstEffects.filter((effect) => effect.available && canExchangeEffect(effect, second));
+    const secondToFirst = secondEffects.filter((effect) => effect.available && canExchangeEffect(effect, first));
+    first.statusEffects = [
+        ...firstEffects.filter((effect) => !firstToSecond.includes(effect)),
+        ...secondToFirst,
+    ];
+    second.statusEffects = [
+        ...secondEffects.filter((effect) => !secondToFirst.includes(effect)),
+        ...firstToSecond,
+    ];
+    for (const effect of firstToSecond) {
+        moveEffectModifiers(effect, first, second);
+        rebindEffectTriggers(effect, first, second);
+    }
+    for (const effect of secondToFirst) {
+        moveEffectModifiers(effect, second, first);
+        rebindEffectTriggers(effect, second, first);
+    }
+    shortenNegativeEffects(first);
+    shortenNegativeEffects(second);
+}
+let GraftingActionCard = class GraftingActionCard extends ActionCard {
+    constructor() {
+        super(GRAFTING_NAME, GRAFTING_ID, GRAFTING_DESCRIPTION, GRAFTING_FULL_DESCRIPTION);
+    }
+    /** 第一目标与第二目标必须是两枚不同的、存活的己方棋子。 */
+    canTarget(target, secondTarget) {
+        if (!(target instanceof Piece) || !(secondTarget instanceof Piece))
+            return false;
+        if (target === secondTarget)
+            return false;
+        if (target.dead || secondTarget.dead)
+            return false;
+        const team = getCurrentTeam();
+        return target.team === team && secondTarget.team === team;
+    }
+    applyTarget(target, secondTarget) {
+        if (this.canTarget(target, secondTarget) &&
+            target instanceof Piece &&
+            secondTarget instanceof Piece) {
+            exchangeStatusEffects(target, secondTarget);
+        }
+    }
+    onApply() {
+        const currentSelection = getCurrentSelection();
+        const team = getCurrentTeam();
+        const isOwnAlivePiece = (item) => item.data instanceof Piece &&
+            !item.data.dead &&
+            item.data.team === team;
+        const targetSelection = new SelectionManager(new SingleSelection([], ItemType.Piece, `请选择要交换状态效果的第一枚己方棋子`, isOwnAlivePiece))
+            .once()
+            .then((past) => {
+            const first = past[0]?.data;
+            return new SingleSelection([], ItemType.Piece, `请选择要与之交换状态效果的第二枚己方棋子`, (item) => isOwnAlivePiece(item) && item.data !== first);
+        })
+            .oncancel(() => {
+            hideCardShowcase();
+            returnCardById(this.id);
+        })
+            .replaceWithFinally(currentSelection)
+            .final((results) => {
+            const first = results[0]?.data;
+            const second = results[1]?.data;
+            if (!(first instanceof Piece) || !(second instanceof Piece))
+                return;
+            recordTrajectoryAction({
+                kind: "card",
+                cardId: this.id,
+                targetKind: "piece",
+                targetPieceId: first.id,
+                secondTargetPieceId: second.id,
+            });
+            const firstPoint = screenPointOfPiece(first);
+            const secondPoint = screenPointOfPiece(second);
+            const point = firstPoint !== null && secondPoint !== null
+                ? {
+                    x: (firstPoint.x + secondPoint.x) / 2,
+                    y: (firstPoint.y + secondPoint.y) / 2,
+                }
+                : firstPoint ?? secondPoint;
+            castCardToTarget(this, point, () => {
+                exchangeStatusEffects(first, second);
+            });
+        });
+        setCurrentSelection(targetSelection);
+    }
+    /** 供自测 / 脚本直接结算：传入两枚棋子即可生效。 */
+    final(first, second) {
+        if (first === second || first.dead || second.dead)
+            return;
+        exchangeStatusEffects(first, second);
+    }
+};
+GraftingActionCard = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [])
+], GraftingActionCard);
+export { GraftingActionCard };
+/* ------------------------------ 马踏连营 ------------------------------ */
+/** 「马踏连营」的卡牌与状态效果 id。 */
+const CAVALRY_RAID_ID = "cavalryRaid";
+const CAVALRY_RAID_NAME = "马踏连营";
+/** 马踏连营的伤害倍率：按当前棋子攻击力的一半结算。 */
+const CAVALRY_RAID_DAMAGE_SCALE = 0.5;
+const CAVALRY_RAID_DESCRIPTION = "选中的「马」下一次攻击会对所有合法的攻击目标造成轻击。";
+const CAVALRY_RAID_FULL_DESCRIPTION = "选中的「马」施加「马踏连营」状态效果，在下一次攻击时，将会对所有合法的攻击目标造成伤害，" +
+    "攻击力等同于当前棋子攻击力的一半。所有伤害都视为「马」自己带来的攻击，并且分别结算暴击等效果。" +
+    "本效果不可以和「一马平川」叠加。";
+const CAVALRY_RAID_EFFECT_DESCRIPTION = "下一次攻击对所有合法的攻击目标造成轻击";
+/** 棋子身上是否存在可用的指定状态效果。 */
+function hasActiveStatusEffect(piece, effectId) {
+    return piece.statusEffects.some((effect) => effect.id === effectId && effect.available);
+}
+/**
+ * 「马踏连营」：下一次攻击改为对当前所有合法的攻击目标各造成一次「轻击」。
+ * 「轻击」仅为卡面文字表述，实际伤害类型与击退沿用近战中（MeleeMedium）逻辑：
+ * 每份伤害独立结算暴击与浮动，攻击力按马当前攻击力的一半计算，且都视为马自己带来的攻击；
+ * 外层目标只承受击退、不各自前压，马自身的位置按对所选主目标单独攻击时的前压逻辑结算。
+ */
+let CavalryRaidActionStrategy = CavalryRaidActionStrategy_1 = class CavalryRaidActionStrategy extends PieceActionStrategy {
+    /**
+     * 构造一份伤害：继承马当前的攻击力、暴击率与暴击伤害，独立结算暴击与浮动。
+     * @param forward 是否按近战中前压逻辑移动 source（仅所选主目标为 true；其余目标不前压）
+     */
+    static buildDamage(attacker, target, source, forward) {
+        const damage = attacker.SimulateAttack(target);
+        damage.amount *= CAVALRY_RAID_DAMAGE_SCALE;
+        // 「轻击」只是文字表述：类型与击退维持近战中，不能退化成近战低。
+        damage.type = DamageType.MeleeMedium;
+        // 击退按近战中逻辑，但始终以马本体（重量、随机键）为准；
+        // 外围目标用虚拟棋子作 source 只影响移动副作用，不影响击退判定。
+        damage.repelTarget = (_piece, target) => defaultRepelTargets[DamageType.MeleeMedium](attacker, target);
+        damage.quasiMoveTarget = forward
+            ? defaultQuasiMoveTargets[DamageType.MeleeMedium]
+            : (piece) => piece.position;
+        damage.source = source;
+        damage.origin = attacker;
+        damage.isAttack = true;
+        return damage;
+    }
+    attack(thisPiece, targetCenter) {
+        if (thisPiece.dead || targetCenter.dead)
+            return false;
+        if (targetCenter.team === thisPiece.team)
+            return false;
+        // 合法攻击目标以马移动前的位置确定：攻击范围内、存活的敌方棋子。
+        const targets = [];
+        for (const position of thisPiece.attackTargets) {
+            const target = position.exactOwner;
+            if (target === null || target.dead || target.team === thisPiece.team)
+                continue;
+            if (!targets.includes(target))
+                targets.push(target);
+        }
+        if (!targets.includes(targetCenter))
+            return false;
+        // 主目标最后结算（先外围，后主目标）；其余目标各用一个位于马原位的虚拟棋子作为 source，
+        // 避免击杀时误移动马本身，但 origin 仍记录为这匹马。
+        const origin = Position.of(thisPiece.position);
+        const damages = [];
+        for (const target of targets) {
+            if (target === targetCenter)
+                continue;
+            const virtualSource = Piece.virtualPiece(origin);
+            virtualSource.team = thisPiece.team;
+            damages.push(CavalryRaidActionStrategy_1.buildDamage(thisPiece, target, virtualSource, false));
+        }
+        // 主目标：马本体作为 source，其前压 / 击杀占位即「单独攻击该目标」的结果。
+        damages.push(CavalryRaidActionStrategy_1.buildDamage(thisPiece, targetCenter, thisPiece, true));
+        // 先全部预构建，再统一结算：首次伤害触发结束触发器禁用效果，不影响本次已构建的伤害。
+        for (const damage of damages) {
+            if (damage.target.dead)
+                continue;
+            damage.apply();
+        }
+        return true;
+    }
+};
+CavalryRaidActionStrategy = CavalryRaidActionStrategy_1 = __decorate([
+    TypeRegistry.register()
+], CavalryRaidActionStrategy);
+let CavalryRaidActionCardEndTrigger = class CavalryRaidActionCardEndTrigger extends DamageTrigger {
+    piece;
+    effect;
+    constructor(piece, effect) {
+        super();
+        this.piece = piece;
+        this.effect = effect;
+    }
+    action(damage) {
+        if (this.piece !== null &&
+            this.effect !== null &&
+            damage.isAttack &&
+            damage.origin === this.piece) {
+            this.effect.disable();
+        }
+    }
+};
+CavalryRaidActionCardEndTrigger = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [Object, Object])
+], CavalryRaidActionCardEndTrigger);
+let CavalryRaidActionCard = class CavalryRaidActionCard extends SelectorActionCard {
+    constructor() {
+        super(CAVALRY_RAID_NAME, CAVALRY_RAID_ID, CAVALRY_RAID_DESCRIPTION, PieceType.Horse, CAVALRY_RAID_FULL_DESCRIPTION);
+    }
+    isValidTarget(piece) {
+        return (!piece.dead &&
+            piece.team === getCurrentTeam() &&
+            piece.type === PieceType.Horse &&
+            !hasActiveStatusEffect(piece, CAVALRY_RAID_ID) &&
+            !hasActiveStatusEffect(piece, "limitlessHorse"));
+    }
+    final(piece) {
+        if (!this.isValidTarget(piece))
+            return;
+        let attackModifier = new AttributeModifier(new CavalryRaidActionStrategy());
+        piece.attackActionCallbackProvider.area(0).modify(attackModifier);
+        let effect = new StatusEffect(CAVALRY_RAID_NAME, CAVALRY_RAID_ID, CAVALRY_RAID_EFFECT_DESCRIPTION, [attackModifier], null, null, null, CAVALRY_RAID_FULL_DESCRIPTION);
+        piece.pushEffects(effect);
+        // 一次性：下一次主动攻击（任意一份伤害）结算后移除效果与攻击策略替换。
+        TriggerManager.addTrigger(new CavalryRaidActionCardEndTrigger(piece, effect));
+    }
+};
+CavalryRaidActionCard = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [])
+], CavalryRaidActionCard);
+export { CavalryRaidActionCard };
+/* ------------------------------ 一飞冲天 ------------------------------ */
+/** 「一飞冲天」的卡牌与状态效果 id。 */
+const SKYROCKET_ID = "skyRocket";
+const SKYROCKET_NAME = "一飞冲天";
+const SKYROCKET_DESCRIPTION = "选中的「兵」可以被「炮」投送到远处，并在落地处造成范围伤害。";
+const SKYROCKET_FULL_DESCRIPTION = "为选中的「兵/卒」施加「一飞冲天」效果。效果持续时，如果与己方的「炮」位于同一水平或竖直的直线上，" +
+    "且中间没有间隔的棋子，则可以沿着由这个「炮」到自己的连线移动任意多格，但不能穿过棋子。" +
+    "按照这个规则选择落点之后，对落点周围四格的敌方棋子造成范围伤害，并移动到此处。" +
+    "成功投送一次后，本效果移除。";
+const SKYROCKET_EFFECT_DESCRIPTION = "与己方「炮」共线且中间无子时，可沿炮线向外投送，在落点造成范围伤害";
+function isOnBoardIntegerPosition(position) {
+    return (Number.isInteger(position.x) &&
+        Number.isInteger(position.y) &&
+        position.x >= 0 &&
+        position.x <= 8 &&
+        position.y >= 0 &&
+        position.y <= 9);
+}
+/**
+ * 计算持有者在 `origin` 位置时，按「一飞冲天」规则可投送到的全部落点：
+ * 己方存活的「炮」与 origin 同行或同列、之间无任何棋子；沿「炮 → origin」方向向外逐格延伸，
+ * 直到遇到第一枚棋子或棋盘边界（落点必须为空格，不含炮所在格与 origin 本身）。
+ */
+export function skyRocketLaunchPositionsFrom(piece, origin) {
+    if (!isOnBoardIntegerPosition(origin))
+        return [];
+    const result = [];
+    const seen = new Set();
+    for (const cannon of pieces) {
+        if (cannon.dead || cannon.type !== PieceType.Gun || cannon.team !== piece.team)
+            continue;
+        if (!isOnBoardIntegerPosition(cannon.position))
+            continue;
+        const sameColumn = cannon.position.x === origin.x;
+        const sameRow = cannon.position.y === origin.y;
+        if ((!sameColumn && !sameRow) || (sameColumn && sameRow))
+            continue;
+        const direction = new Vector2(Math.sign(origin.x - cannon.position.x), Math.sign(origin.y - cannon.position.y));
+        // 炮与兵之间不能有任何棋子（忽略棋子自身：移动后回调里它已站在落点上）
+        const otherPieceAt = (pos) => pieces.some((item) => !item.dead &&
+            item !== piece &&
+            item.position.x === pos.x &&
+            item.position.y === pos.y);
+        let between = cannon.position.add(direction);
+        let clear = true;
+        while (between.x !== origin.x || between.y !== origin.y) {
+            if (otherPieceAt(between)) {
+                clear = false;
+                break;
+            }
+            between = between.add(direction);
+        }
+        if (!clear)
+            continue;
+        // 沿炮 → 兵方向向外：不能穿过任何棋子，也不能落在有棋子的格点上
+        let cursor = origin.add(direction);
+        while (isOnBoardIntegerPosition(cursor)) {
+            if (otherPieceAt(cursor))
+                break;
+            const key = `${cursor.x},${cursor.y}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(new Position(cursor.x, cursor.y, true));
+            }
+            cursor = cursor.add(direction);
+        }
+    }
+    return result;
+}
+/** 当前位置下「一飞冲天」可投送到的全部落点。 */
+export function skyRocketLaunchPositions(piece) {
+    return skyRocketLaunchPositionsFrom(piece, piece.position);
+}
+/** 落点周围四格内存活的敌方棋子（用于范围伤害结算与 AI 预估）。 */
+export function skyRocketSplashTargets(piece, landing) {
+    const targets = [];
+    for (const position of fourAdjacentPositions(landing)) {
+        const target = position.exactOwner;
+        if (target === null || target.dead || target.team === piece.team)
+            continue;
+        if (!targets.includes(target))
+            targets.push(target);
+    }
+    return targets;
+}
+/**
+ * 「一飞冲天」的移动策略：保留默认走法，并叠加所有满足炮线条件的向外投送落点。
+ */
+let SkyRocketMovingStrategy = class SkyRocketMovingStrategy extends PieceMovingStrategy {
+    getPosition(piece) {
+        const baseStrategy = DefaultMovingBehaviors.auto(piece, false);
+        const base = baseStrategy ? baseStrategy(piece) : [];
+        return [...base, ...skyRocketLaunchPositions(piece)];
+    }
+};
+SkyRocketMovingStrategy = __decorate([
+    TypeRegistry.register()
+], SkyRocketMovingStrategy);
+let resolvingSkyRocketLanding = false;
+/** 主动走子落地时结算一次投送：仅当落点属于起点向外炮线落点集时触发，触发后移除效果。 */
+registerAfterPieceMoveHook((piece, fromPosition, forced) => {
+    if (resolvingSkyRocketLanding || forced || fromPosition === undefined || piece.dead)
+        return;
+    const effect = piece.statusEffects.find((item) => item.id === SKYROCKET_ID && item.available);
+    if (!effect)
+        return;
+    const landing = Position.of(piece.position);
+    const reachable = skyRocketLaunchPositionsFrom(piece, fromPosition).some((pos) => pos.x === landing.x && pos.y === landing.y);
+    if (!reachable)
+        return;
+    resolvingSkyRocketLanding = true;
+    try {
+        // 一次性投送：先禁用并移除效果，再结算落点周围的四格溅射。
+        effect.disable();
+        piece.draw();
+        const damages = skyRocketSplashTargets(piece, landing).map((target) => buildAreaSpreadDamage(piece, target, landing));
+        for (const damage of damages) {
+            if (damage.target.dead)
+                continue;
+            applySpreadDamageToEnemyOnly(damage);
+        }
+    }
+    finally {
+        resolvingSkyRocketLanding = false;
+    }
+});
+let SkyRocketActionCard = class SkyRocketActionCard extends SelectorActionCard {
+    constructor() {
+        super(SKYROCKET_NAME, SKYROCKET_ID, SKYROCKET_DESCRIPTION, PieceType.Pawn, SKYROCKET_FULL_DESCRIPTION);
+    }
+    isValidTarget(piece) {
+        return (!piece.dead &&
+            piece.team === getCurrentTeam() &&
+            piece.type === PieceType.Pawn &&
+            !hasActiveStatusEffect(piece, SKYROCKET_ID));
+    }
+    final(target) {
+        if (!this.isValidTarget(target))
+            return;
+        const movingModifier = new AttributeModifier(new SkyRocketMovingStrategy());
+        target.movingDestinationsCallbackProvider.area(0).modify(movingModifier);
+        const effect = new StatusEffect(SKYROCKET_NAME, SKYROCKET_ID, SKYROCKET_EFFECT_DESCRIPTION, [movingModifier], null, Infinity, null, SKYROCKET_FULL_DESCRIPTION);
+        target.pushEffects(effect);
+    }
+};
+SkyRocketActionCard = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [])
+], SkyRocketActionCard);
+export { SkyRocketActionCard };
+/* ------------------------------ 幻影 ------------------------------ */
+const PHANTOM_ID = "phantom";
+const PHANTOM_NAME = "幻影";
+const PHANTOM_DESCRIPTION = "消耗一轮行动，交换两个选中的相邻己方棋子的位置。";
+const PHANTOM_FULL_DESCRIPTION = "选择两枚上下左右相邻的己方棋子，交换它们的位置。结算后结束本轮行动。" +
+    "处于「空之隙」中的棋子不能被选中。";
+/** 能否作为「幻影」的候选目标：存活的己方棋子，且位于棋盘整数格点（不在空之隙内）。 */
+function isPhantomCandidate(piece, team) {
+    return (piece instanceof Piece &&
+        !piece.dead &&
+        piece.team === team &&
+        !piece.position.isVoidInterior() &&
+        piece.position.isIntegerGridPos());
+}
+/** 两枚棋子是否上下左右相邻（曼哈顿距离恰好为 1，不含斜向）。 */
+export function isOrthogonalAdjacent(a, b) {
+    return a !== b && a.position.manhattanDistance(b.position) === 1;
+}
+/**
+ * 「幻影」：交换两枚上下左右相邻的己方棋子的位置，结算后消耗一轮行动（结束本轮）。
+ * 处于「空之隙」中的棋子无法被选中。
+ */
+let PhantomActionCard = class PhantomActionCard extends ActionCard {
+    constructor() {
+        super(PHANTOM_NAME, PHANTOM_ID, PHANTOM_DESCRIPTION, PHANTOM_FULL_DESCRIPTION);
+    }
+    canTarget(target, secondTarget) {
+        if (!(target instanceof Piece) || !(secondTarget instanceof Piece))
+            return false;
+        const team = getCurrentTeam();
+        return (isPhantomCandidate(target, team) &&
+            isPhantomCandidate(secondTarget, team) &&
+            isOrthogonalAdjacent(target, secondTarget));
+    }
+    applyTarget(target, secondTarget) {
+        if (this.canTarget(target, secondTarget) && target instanceof Piece && secondTarget instanceof Piece) {
+            this.final(target, secondTarget);
+        }
+    }
+    onApply() {
+        const currentSelection = getCurrentSelection();
+        const team = getCurrentTeam();
+        const targetSelection = new SelectionManager(new SingleSelection([], ItemType.Piece, `请选择要交换位置的第一枚己方棋子`, (item) => item.data instanceof Piece && isPhantomCandidate(item.data, team)))
+            .once()
+            .then((past) => {
+            const first = past[0]?.data;
+            return new SingleSelection([], ItemType.Piece, `请选择与第一枚棋子相邻的第二枚己方棋子`, (item) => item.data instanceof Piece &&
+                first !== undefined &&
+                isPhantomCandidate(item.data, team) &&
+                isOrthogonalAdjacent(first, item.data));
+        })
+            .oncancel(() => {
+            hideCardShowcase();
+            returnCardById(this.id);
+        })
+            .replaceWithFinally(currentSelection)
+            .final((results) => {
+            const first = results[0]?.data;
+            const second = results[1]?.data;
+            if (!(first instanceof Piece) || !(second instanceof Piece))
+                return;
+            if (!this.canTarget(first, second))
+                return;
+            recordTrajectoryAction({
+                kind: "card",
+                cardId: this.id,
+                targetKind: "piece",
+                targetPieceId: first.id,
+                secondTargetPieceId: second.id,
+            });
+            const firstPoint = screenPointOfPiece(first);
+            const secondPoint = screenPointOfPiece(second);
+            const point = firstPoint !== null && secondPoint !== null
+                ? {
+                    x: (firstPoint.x + secondPoint.x) / 2,
+                    y: (firstPoint.y + secondPoint.y) / 2,
+                }
+                : firstPoint ?? secondPoint;
+            castCardToTarget(this, point, () => {
+                this.applyTarget(first, second);
+            });
+        });
+        setCurrentSelection(targetSelection);
+    }
+    /** 交换两枚棋子的位置并结束本轮；供卡牌入口与脚本直接调用。 */
+    final(first, second) {
+        if (first === second ||
+            first.dead ||
+            second.dead ||
+            first.team !== getCurrentTeam() ||
+            second.team !== getCurrentTeam() ||
+            !isPhantomCandidate(first, getCurrentTeam()) ||
+            !isPhantomCandidate(second, getCurrentTeam()) ||
+            !isOrthogonalAdjacent(first, second)) {
+            return;
+        }
+        const posA = Position.of(first.position);
+        const posB = Position.of(second.position);
+        first.position = posB;
+        second.position = posA;
+        runAfterPieceMoveHooks(first, posA, true);
+        runAfterPieceMoveHooks(second, posB, true);
+        first.draw();
+        second.draw();
+        nextRound();
+    }
+};
+PhantomActionCard = __decorate([
+    TypeRegistry.register(),
+    __metadata("design:paramtypes", [])
+], PhantomActionCard);
+export { PhantomActionCard };
 /* ------------------------------ 卡牌注册表与触发器编解码 ------------------------------ */
 const actionCardRegistry = new Map();
 export function registerActionCardType(ctor, id) {
@@ -747,6 +1426,10 @@ const ACTION_CARD_TYPES = [
     [DeterminedResistanceActionCard, "determinedResistance"],
     [AreaGunActionCard, "areaGun"],
     [RampageActionCard, RAMPAGE_ID],
+    [GraftingActionCard, GRAFTING_ID],
+    [CavalryRaidActionCard, CAVALRY_RAID_ID],
+    [SkyRocketActionCard, SKYROCKET_ID],
+    [PhantomActionCard, PHANTOM_ID],
 ];
 for (const [ctor, id] of ACTION_CARD_TYPES)
     registerActionCardType(ctor, id);
@@ -802,6 +1485,24 @@ registerTriggerCodec(RampageActionCardEndTrigger, {
         }
         const effect = context.getEffect(data.pieceId, data.effectId ?? null);
         return new RampageActionCardEndTrigger(piece, effect);
+    },
+});
+registerTriggerCodec(CavalryRaidActionCardEndTrigger, {
+    type: "cavalryRaidEnd",
+    encode(trigger) {
+        return {
+            type: "cavalryRaidEnd",
+            pieceId: trigger.piece?.id ?? null,
+            effectId: trigger.effect?.id ?? null,
+        };
+    },
+    decode(data, context) {
+        const piece = context.getPiece(data.pieceId);
+        if (data.pieceId !== null && piece === null) {
+            throw new Error(`马踏连营结束触发器引用了不存在的棋子 ${data.pieceId}`);
+        }
+        const effect = context.getEffect(data.pieceId, data.effectId ?? null);
+        return new CavalryRaidActionCardEndTrigger(piece, effect);
     },
 });
 registerTriggerCodec(DeterminedResistanceTrigger, {

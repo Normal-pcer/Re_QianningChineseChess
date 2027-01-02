@@ -382,6 +382,7 @@ internal static class Program
         ".jpg" or ".jpeg" => "image/jpeg",
         ".gif" => "image/gif",
         ".svg" => "image/svg+xml",
+        ".ogg" => "audio/ogg",
         ".ico" => "image/x-icon",
         ".woff" => "font/woff",
         ".woff2" => "font/woff2",

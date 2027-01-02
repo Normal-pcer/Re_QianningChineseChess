@@ -396,6 +396,18 @@ check(
         "先王的宝鼎，庙堂的金钟。\n它们并不能借来什么神力，但是，「信仰」是有重量的。",
     "「戴钟之鼎」故事逐字匹配"
 );
+check(
+    getCardStory("grafting").text ===
+        "很多人都能做到「有福同享」，但能做到「有难同当」的人却是寥寥。\n也许是错觉，正是因为这种力量，连痛苦都减少了很多。" &&
+        !getCardStory("grafting").isPlaceholder,
+    "「移花接木」故事逐字匹配"
+);
+check(
+    getCardStory("cavalryRaid").text ===
+        "古代的将军曾经被困在万军之中，无法脱身。\n在生命的最后一刻，他发出了最后一声嗟叹，与自己最爱的战马告别。" &&
+        !getCardStory("cavalryRaid").isPlaceholder,
+    "「马踏连营」故事逐字匹配"
+);
 for (const [variant, base] of [
     ["strengthPotionEnhanced", "streangthPotion"],
     ["strengthPotionExtended", "streangthPotion"],
@@ -417,8 +429,14 @@ for (const id of ["instantHealthPotion"]) {
     );
 }
 check(
-    listCardStoryIds().length === 18,
-    "正式故事覆盖 18 张卡牌（15 篇独立故事 + 3 张共用原始故事的药水变体）"
+    getCardStory("skyRocket").text ===
+        "很久以前，人们就在想象，能不能乘坐炮弹飞到天上去。\n后来发现……真的可以做到。" &&
+        !getCardStory("skyRocket").isPlaceholder,
+    "「一飞冲天」故事逐字匹配"
+);
+check(
+    listCardStoryIds().length === 22,
+    "正式故事覆盖 22 张卡牌（19 篇独立故事 + 3 张共用原始故事的药水变体）"
 );
 
 /* 2. 悬浮大卡 */
@@ -505,7 +523,7 @@ hideCardShowcase();
 const instantHealthCard = {
     id: "instantHealthPotion",
     name: "治疗药水",
-    description: "选中棋子回复 600 点生命值",
+    description: "选中棋子回复 800 点生命值",
     fullDescription: null,
     rarity: "common",
     theme: "none",

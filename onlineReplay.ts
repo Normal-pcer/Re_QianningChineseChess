@@ -186,19 +186,29 @@ async function replayCardAction(act: Extract<TrajectoryActionRecord, { kind: "ca
     } else if (act.targetKind === "position") {
         target = new Position(act.x ?? 0, act.y ?? 0, true);
     }
-    if (!card.canTarget(target)) throw new Error(`卡牌「${act.cardId}」无法作用于该目标`);
+    let secondTarget: Piece | null = null;
+    if (act.secondTargetPieceId !== undefined) {
+        const found = pieces.find((candidate) => candidate.id === act.secondTargetPieceId);
+        if (!found || found.dead) throw new Error(`卡牌第二目标 ${act.secondTargetPieceId} 不在场`);
+        secondTarget = found;
+    }
+    if (!card.canTarget(target, secondTarget)) throw new Error(`卡牌「${act.cardId}」无法作用于该目标`);
 
     // 与真人操作同序：记录动作意图 → 扣手牌并重画 → 悬浮卡 → 施放动画命中时结算。
     recordTrajectoryAction(act);
     player.actionCards.splice(index, 1);
     player.showActionCards();
 
-    const point =
-        target instanceof Piece
-            ? screenPointOfPiece(target)
-            : target instanceof Position
-                ? screenPointOfGrid(target)
-                : null;
+    const point = (() => {
+        if (target instanceof Piece) {
+            const a = screenPointOfPiece(target);
+            const b = secondTarget !== null ? screenPointOfPiece(secondTarget) : null;
+            if (a === null || b === null) return a ?? b;
+            return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        }
+        if (target instanceof Position) return screenPointOfGrid(target);
+        return null;
+    })();
     const generation = world.generation;
 
     await new Promise<void>((resolve, reject) => {
@@ -229,7 +239,7 @@ async function replayCardAction(act: Extract<TrajectoryActionRecord, { kind: "ca
             castCardToTarget(card, point, () => {
                 try {
                     // 世界若已被整体替换（例如超时后兜底装载），旧动画的命中回调不得再改新世界。
-                    if (world.generation === generation) card.applyTarget(target);
+                    if (world.generation === generation) card.applyTarget(target, secondTarget);
                     finish();
                 } catch (error) {
                     finish(error);

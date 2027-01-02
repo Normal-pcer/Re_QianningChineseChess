@@ -2,22 +2,22 @@
  * 「逆时之人」、全局「追忆」状态与将/帅身上的「逆时」效果（实验模式）。
  *
  * 规则要点（已确认）：
- * - 1 轮 = 1 手 = 半回合；3 回合 = 6 轮。
+ * - 3 回合 = 6 轮。
  * - 「逆时之人」：立即回溯 3 回合（6 轮）进度，游戏进入全局「追忆」状态（独立计时，持续 6 轮），
  *   并为自己方「将/帅」赋予 6 轮「逆时」。
  * - 「追忆」期间：
  *   - 若一方将/帅有「逆时」→ 该方整方所有棋子自由行动（可正常出多张牌，也可选择抽卡；
- *     但移动/攻击/抽卡任意一个执行后立即结束本手进入下一手，和平时一致）。
- *   - 若一方将/帅没有「逆时」→ 该方在当前半回合按「既定轨迹」自动重演，重演动画一切照常
+ *     但移动/攻击/抽卡任意一个执行后立即结束本轮进入下一轮，和平时一致）。
+ *   - 若一方将/帅没有「逆时」→ 该方在本轮按「既定轨迹」自动重演，重演动画一切照常
  *     （悬浮卡粒子施放、伤害飘字、血条变化等），并用悬浮文字提示「接受「命运」的指引……」。
- *   - 轨迹记录整手行动序列：先依次用卡（0..N 张），再移动/攻击/抽卡。
+ *   - 轨迹记录整轮行动序列：先依次用卡（0..N 张），再移动/攻击/抽卡。
  *     卡牌绑定棋子 id（选格点卡牌记目标格点坐标）。
  *   - 卡牌被忽略（不消耗该卡、留在手牌里，不影响后续其他动作）的情形：
  *     ① 当前手牌里已无该卡（本该使用的技能卡不再存在）；
  *     ② 应施加卡牌的目标棋子已死亡；
  *     ③ 卡在、目标也未死，但卡牌自身的目标条件校验（card.canTarget）不通过。
  *     「追忆」期间双方也不能使用「逆时之人」（其出现在轨迹中时同样忽略）。
- *   - 以下情况「判定失败」→ break 后续所有动作，直接跳过本半回合（nextRound，规则与持续时间照常扣除）：
+ *   - 以下情况「判定失败」→ break 后续所有动作，直接跳过本轮（nextRound，规则与持续时间照常扣除）：
  *     ① 本应移动或攻击的棋子已经死亡；
  *     ② 本应「抽卡」但当前手牌已满（达到 6 张上限）；
  *     ③ 兜底：上述特例外任何原因导致轨迹无法合法执行（如目标点非合法移动/攻击点等）。
@@ -49,7 +49,7 @@ import { registerCardUseBanHook, registerPreRoundRulesHook, registerRoundRulesHo
 import { setFateGuidanceBanner } from "./uiNotice.js";
 import { PLAYER_CARD_COUNT_LIMIT, RETROGRADE_CARD_ID } from "./specialCardIds.js";
 export const RETROGRADE_ID = "retrograde";
-export const RETROGRADE_ROUNDS = 6; // 3 回合 = 6 轮（半回合）
+export const RETROGRADE_ROUNDS = 6; // 3 回合 = 6 轮
 export const RETROGRADE_DURATION_TEXT = "持续 3 回合";
 /* ------------------------------ 基础查询 ------------------------------ */
 export function isRetrogradeActive() {
@@ -61,7 +61,7 @@ export function findRetrogradeEffect(piece) {
 function masterOfTeam(team) {
     return pieces.find((p) => !p.dead && p.team === team && p.type === PieceType.Master) ?? null;
 }
-/** 当前半回合是否属于「自由方」（己方将/帅持有逆时）。 */
+/** 当前轮是否属于「自由方」（己方将/帅持有逆时）。 */
 export function isCurrentSideFree() {
     if (!isRetrogradeActive())
         return false;
@@ -142,7 +142,7 @@ onGameOver(() => {
 /* ------------------------------ 逆时状态与卡牌 ------------------------------ */
 const RETROGRADE_SHORT_DESC = "在「追忆」期间摆脱「轨迹」束缚，自由行动";
 const RETROGRADE_FULL_DESC = "「逆时」持续 3 回合（6 轮）：处于「追忆」期间，持有者所属阵营的所有棋子摆脱既定轨迹束缚，" +
-    "可自由出卡、移动、攻击或抽卡（一次移动/攻击/抽卡结束当前半回合）。" +
+    "可自由出卡、移动、攻击或抽卡（一次移动/攻击/抽卡结束当前轮）。" +
     "若己方将/帅没有「逆时」效果，则该方在对应轮次按既定轨迹自动行动。";
 function grantRetrogradeEffect(master) {
     if (master.dead)
@@ -248,6 +248,12 @@ function pieceById(id) {
         return null;
     return pieces.find((p) => p.id === id) ?? null;
 }
+/** 两个屏幕坐标的中点（任一缺失时退回另一个），用于双目标卡牌的施放演出落点。 */
+function midpointOfPoints(a, b) {
+    if (a === null || b === null)
+        return a ?? b;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
 /** 复判「某格点是否是 P 当前合法的攻击目标位置（上有敌子）」。 */
 function isLegalAttackPositionFor(p, dest) {
     const occ = dest.exactOwner;
@@ -283,17 +289,26 @@ async function replayCardAction(act) {
     else if (act.targetKind === "position") {
         target = new Position(act.x ?? 0, act.y ?? 0, true);
     }
+    // 双目标卡牌（如「移花接木」）的第二枚棋子：缺失或已死同样忽略该卡
+    let secondTarget = null;
+    if (act.secondTargetPieceId !== undefined) {
+        secondTarget = pieceById(act.secondTargetPieceId);
+        if (secondTarget === null || secondTarget.dead)
+            return;
+    }
     // ③ 卡自身目标条件校验不通过 -> 忽略该卡
-    if (!card.canTarget(target))
+    if (!card.canTarget(target, secondTarget))
         return;
     // 移除手牌并执行（与手动点卡一致的悬浮展示 + 粒子施放命中回调）
     player.actionCards.splice(cardIndex, 1);
     player.showActionCards();
-    const point = target instanceof Piece
-        ? screenPointOfPiece(target)
-        : target instanceof Position
-            ? screenPointOfGrid(target)
-            : null;
+    const point = target instanceof Piece && secondTarget !== null
+        ? midpointOfPoints(screenPointOfPiece(target), screenPointOfPiece(secondTarget))
+        : target instanceof Piece
+            ? screenPointOfPiece(target)
+            : target instanceof Position
+                ? screenPointOfGrid(target)
+                : null;
     await new Promise((resolve) => {
         let settled = false;
         const finish = () => {
@@ -310,7 +325,7 @@ async function replayCardAction(act) {
             }, { allowReconstruct: false });
             castCardToTarget(card, point, () => {
                 try {
-                    card.applyTarget(target);
+                    card.applyTarget(target, secondTarget);
                 }
                 catch (error) {
                     console.error("重演卡牌结算异常（视为忽略）", error);
@@ -327,7 +342,7 @@ async function replayCardAction(act) {
     if (!fastMode)
         await sleep(120);
 }
-/** 重演整手轨迹槽：返回是否触发了失败 break。 */
+/** 重演整轮轨迹槽：返回是否触发了失败 break。 */
 async function runScriptedHalfTurn(slot, startingRound) {
     replayRunning = true;
     let turnAdvanced = false;
@@ -341,9 +356,14 @@ async function runScriptedHalfTurn(slot, startingRound) {
                 return;
             if (act.kind === "card") {
                 await replayCardAction(act);
+                // 消耗一轮行动的卡牌（如「幻影」）在结算时已推进轮次：本轮后续动作不再重放。
+                if (world.round !== startingRound) {
+                    turnAdvanced = true;
+                    break;
+                }
                 continue;
             }
-            // 主行动（移动/攻击/换位/抽卡）：一旦处理完即结束本手动作序列
+            // 主行动（移动/攻击/换位/抽卡）：一旦处理完即结束本轮动作序列
             if (act.kind === "draw") {
                 const player = getPlayerFromTeam(getCurrentTeam());
                 if (player.actionCards.length >= PLAYER_CARD_COUNT_LIMIT) {
@@ -441,8 +461,8 @@ async function runScriptedHalfTurn(slot, startingRound) {
         replayRunning = false;
         deselectAllPieces();
     }
-    // 统一收尾：若这一手尚未推进（正常结束或「判定失败」跳过），直接 nextRound 跳过本轮，持续时间照扣。
-    void failed; // failed 的语义即「停止本手后续动作，仅推进轮次」，与正常结束共用下方出口
+    // 统一收尾：若这一轮尚未推进（正常结束或「判定失败」跳过），直接 nextRound 跳过本轮，持续时间照扣。
+    void failed; // failed 的语义即「停止本轮后续动作，仅推进轮次」，与正常结束共用下方出口
     if (isRetrogradeActive() && !isGameOver() && world.round === startingRound && !turnAdvanced) {
         advanceRetrogradeRound();
     }

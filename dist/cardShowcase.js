@@ -181,7 +181,7 @@ export function showCardShowcase(card, onBackdropClick, options = {}) {
         const entry = createElement("button", "card-reconstruct-entry", "点击此处重构");
         if (typeof entry.setAttribute === "function") {
             entry.setAttribute("type", "button");
-            entry.setAttribute("title", "牺牲这张卡，重新随机抽取三种不同卡牌并任选其一（必须选择，选完结束本回合）");
+            entry.setAttribute("title", "牺牲这张卡，重新随机抽取四种不同卡牌并任选其一（必须选择，选完结束本回合）");
         }
         entry.addEventListener("click", (event) => {
             event.stopPropagation?.();

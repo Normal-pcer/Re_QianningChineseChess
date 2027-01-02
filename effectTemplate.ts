@@ -107,18 +107,20 @@ export class WeaknessEffectTemplate extends StatusEffectTemplate {
     }
 
     getDescription(level: number): string {
-        return `攻击力降低 ${Math.round(10 + level * 10)}%`;
+        return `攻击力降低 ${Math.round(20 + level * 20)}%，防御力降低 ${Math.round(25 + level * 25)}%`;
     }
 
     onApply(target: Piece, level: number, expire: number): AttributeModifier<any>[] {
-        let modifier = new AttributeModifier(-(10 + level * 10) / 100, expire, null);
-        target.attackDamage.area(1).modify(modifier);
-        return [modifier];
+        const attackModifier = new AttributeModifier(-(20 + level * 20) / 100, expire, null);
+        const defenseModifier = new AttributeModifier(-(25 + level * 25) / 100, expire, null);
+        target.attackDamage.area(1).modify(attackModifier);
+        target.defense.area(1).modify(defenseModifier);
+        return [attackModifier, defenseModifier];
     }
 }
 
 @TypeRegistry.register()
-class RegenerationTickAction extends TickActionStrategy {
+export class RegenerationTickAction extends TickActionStrategy {
     readonly level: number;
     constructor(level: number) {
         super();
@@ -126,9 +128,9 @@ class RegenerationTickAction extends TickActionStrategy {
     }
     action(target: Piece): void {
         let limit = target.maxHealth.result;
-        let scale = 0.03 + this.level * 0.03;
+        let heal = limit * (0.025 * this.level) + 60 * this.level;
         const before = target.health;
-        target.health = Math.min(target.health + scale * limit, limit);
+        target.health = Math.min(target.health + heal, limit);
         if (!target.dead && target.health > before) {
             showHealNumber(target, target.health - before);
         }
@@ -144,7 +146,7 @@ export class RegenerationEffectTemplate extends StatusEffectTemplate {
     }
 
     getDescription(level: number): string {
-        return `每回合回复生命值，相当于 ${3 + level * 3}% 生命值上限。`;
+        return `每一轮回复 ${2.5 * level}% 生命值上限 + ${60 * level} 点生命值。`;
     }
 
     onApply(target: Piece, level: number, expire: number): AttributeModifier<any>[] {

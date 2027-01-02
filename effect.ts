@@ -220,6 +220,19 @@ export class StatusEffect extends Serializable {
     }
 
     /**
+     * 在效果持续期间追加一个关联修饰器（如按轮累计的防御加成）。
+     * 追加后会随效果一起启用、禁用与序列化；效果有期限时同步该期限。
+     */
+    addRelatedModifier(modifier: AttributeModifier<any>): void {
+        if (!this.relatedModifierIds.includes(modifier.id)) {
+            this.relatedModifierIds.push(modifier.id);
+        }
+        if (this.expire !== Infinity) {
+            modifier.expire = this.expire;
+        }
+    }
+
+    /**
      * 获取效果的显示名称。
      * @returns - 显示名称。类似 {name}{level} 的形式，其中 level 用罗马数字显示或为空。
      */

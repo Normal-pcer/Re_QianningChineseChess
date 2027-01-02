@@ -8,6 +8,7 @@
  *    + 站位安全的变化。这样攻击、移动、技能卡就可以放在一起比较。
  * 3. 难度只影响噪声、容错与是否用卡，不改变规则，也不会作弊。
  */
+import { skyRocketLaunchPositions, skyRocketSplashTargets, } from "./actionCard.js";
 import { Piece, PieceType, pieces } from "./piece.js";
 import { random } from "./random.js";
 import { getPlayerFromTeam, Team } from "./team.js";
@@ -327,6 +328,9 @@ function collectMoves(team, context) {
         const currentBonus = positionalBonus(piece, piece.position);
         const currentDistance = nearestEnemyDistance(piece, piece.position);
         const weight = approachWeight(piece);
+        const launchKeys = new Set(hasEffect(piece, "skyRocket")
+            ? skyRocketLaunchPositions(piece).map((pos) => `${pos.x},${pos.y}`)
+            : []);
         for (const position of piece.destinations) {
             const grid = position.integerGrid();
             if (grid.owner !== null)
@@ -339,6 +343,10 @@ function collectMoves(team, context) {
             score += Math.min(currentRisk * 0.45, 140);
             // 走到危险格子的代价
             score -= Math.min(riskAt(threat, grid, piece), pieceWorth(piece) * 0.6);
+            // 「一飞冲天」投送落点额外计入落点周围四格的溅射收益。
+            if (launchKeys.has(`${grid.x},${grid.y}`)) {
+                score += skyRocketSplashValue(piece, grid) * 0.9 + 25;
+            }
             if (piece.type === PieceType.Master) {
                 // 将帅被威胁时优先换到安全的格子。这里不做上限截断，
                 // 因为「将帅被磨死」等于直接输棋，防守优先级应该高于抢攻。
@@ -358,6 +366,16 @@ function collectMoves(team, context) {
         }
     }
     return actions;
+}
+/** 预估「一飞冲天」在指定落点造成的四格溅射总价值。 */
+function skyRocketSplashValue(piece, landing) {
+    let total = 0;
+    for (const target of skyRocketSplashTargets(piece, landing)) {
+        const simulated = piece.SimulateAttack(target);
+        const raw = simulated.amount * 0.4 * Math.pow(2, -target.defense.result / 1000);
+        total += Math.min(target.health, raw);
+    }
+    return total;
 }
 /**
  * 判断棋子身上是否已经有某个状态效果。
@@ -434,8 +452,39 @@ export function planCard(card, team) {
             return gun ? plan(gun, 195) : null;
         }
         case "limitlessHorse": {
-            const horse = maxBy(allies.filter((piece) => piece.type === PieceType.Horse && !hasEffect(piece, id)), (piece) => piece.attackDamage.result);
+            const horse = maxBy(allies.filter((piece) => piece.type === PieceType.Horse &&
+                !hasEffect(piece, id) &&
+                !hasEffect(piece, "cavalryRaid")), (piece) => piece.attackDamage.result);
             return horse ? plan(horse, 185) : null;
+        }
+        case "cavalryRaid": {
+            // 一次轻击扫过马当前能攻击到的所有敌方棋子，能打到的目标越多越值得用。
+            const horse = maxBy(allies.filter((piece) => piece.type === PieceType.Horse &&
+                !hasEffect(piece, id) &&
+                !hasEffect(piece, "limitlessHorse")), (piece) => piece.attackDamage.result);
+            if (!horse)
+                return null;
+            const targets = horse.attackTargets.filter((position) => {
+                const target = position.exactOwner;
+                return target !== null && target.team !== horse.team;
+            }).length;
+            return targets > 0 ? plan(horse, 170 + targets * 35) : null;
+        }
+        case "skyRocket": {
+            // 效果持续到成功投送一次：优先给当前已有高收益炮线落点的「兵」施加。
+            let bestPawn = null;
+            let bestValue = 0;
+            for (const pawn of allies.filter((piece) => piece.type === PieceType.Pawn && !hasEffect(piece, id))) {
+                let pawnBest = 0;
+                for (const landing of skyRocketLaunchPositions(pawn)) {
+                    pawnBest = Math.max(pawnBest, skyRocketSplashValue(pawn, landing));
+                }
+                if (pawnBest > bestValue) {
+                    bestValue = pawnBest;
+                    bestPawn = pawn;
+                }
+            }
+            return bestPawn && bestValue > 0 ? plan(bestPawn, 135 + bestValue * 0.6) : null;
         }
         case "areaGun": {
             const gun = maxBy(allies.filter((piece) => piece.type === PieceType.Gun && !hasEffect(piece, id)), (piece) => piece.attackDamage.result);
@@ -455,20 +504,23 @@ export function planCard(card, team) {
             const target = maxBy(enemies.filter((piece) => !hasEffect(piece, "weakness")), (piece) => piece.attackDamage.result);
             if (!target)
                 return null;
-            return plan(target, target.attackDamage.result * 0.2 * 1.1);
+            // 持续 5 回合：攻击力降低 40%，防御力降低 50%
+            return plan(target, target.attackDamage.result * 0.4 * 1.1 + target.defense.result * 0.5 * 0.015);
         }
         case "instantHealthPotion": {
-            const target = maxBy(allies, (piece) => healGain(piece, 600));
+            const target = maxBy(allies, (piece) => healGain(piece, 800));
             if (!target)
                 return null;
-            const gain = healGain(target, 600);
+            const gain = healGain(target, 800);
             return gain >= 50 ? plan(target, gain * 0.95) : null;
         }
         case "regenerationPotion": {
-            const target = maxBy(allies, (piece) => healGain(piece, piece.maxHealth.result * 0.18));
+            // 3 回合共结算 6 次，每次回复 2.5% 生命值上限 + 60 点生命值。
+            const estimate = (piece) => piece.maxHealth.result * 0.15 + 360;
+            const target = maxBy(allies, (piece) => healGain(piece, estimate(piece)));
             if (!target)
                 return null;
-            const gain = healGain(target, target.maxHealth.result * 0.18);
+            const gain = healGain(target, estimate(target));
             return gain >= 50 ? plan(target, gain * 0.85) : null;
         }
         case "potionPotion": {
@@ -491,8 +543,8 @@ export function planCard(card, team) {
             return plan(target, 140 + target.attackDamage.result * 0.12);
         }
         case "withBellAndTripod": {
-            // 重量提升后几乎不会被击退，用来保住关键棋子
-            const candidates = allies.filter((piece) => !hasEffect(piece, id));
+            // 千年宝鼎重量提升后几乎不会被击退，万年古钟还能给不动的前排叠防御
+            const candidates = allies.filter((piece) => !hasEffect(piece, "thousandYearTripod"));
             const target = maxBy(candidates, (piece) => (piece.type === PieceType.Master ? 200 : 0) + (piece.type === PieceType.Guard ? 40 : 0));
             return target ? plan(target, 130) : null;
         }
@@ -549,7 +601,7 @@ export function listActions(team) {
     const handSize = getPlayerFromTeam(team).actionCards.length;
     if (handSize <= 1 || actions.length === 0) {
         // actions 为空说明这一步什么都做不了（棋子都被堵死），
-        // 此时无论手牌多少都要把这个「过一手」的机会留给 AI。
+        // 此时无论手牌多少都要把这个「过一轮」的机会留给 AI。
         actions.push({
             kind: "draw",
             score: 55 - Math.min(handSize, 1) * 35,

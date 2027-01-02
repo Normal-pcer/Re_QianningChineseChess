@@ -12,7 +12,7 @@
  * - 退出：方格内的棋子可以随时移动到相邻的 4 个整数格点（坐标变整数即离开空之隙、移除裂空）。
  *   入口到期消失后，已处于空之隙中的棋子仍能在半整数点之间正常移动，也能正常退回格点离开。
  * - 裂隙内移动：可在半整数点之间按后八向射线移动（只能穿过整数坐标的棋子，会被半整数坐标棋子挡住）；
- *   也可移动到相邻 4 个整数格点。移动与正常走子一样结束本手（nextRound）。
+ *   也可移动到相邻 4 个整数格点。移动与正常走子一样结束本轮（nextRound）。
  * - 裂隙内攻击：八向王后射线上的半整数敌方棋子（被半整数棋子遮挡，无视整数棋子）+ 相邻 4 个整数格点上的敌方棋子。
  *   攻击不造成击退；击杀目标时照常追击移动到死者原位；非致死攻击后自己保持原位。
  *   站在有效入口格点上的裂隙外棋子，也可以额外攻击相邻 4 个方格内的敌方棋子（友军仍不可攻击）。
@@ -56,11 +56,12 @@ import {
     registerSwapExecutorHook,
     registerSwapTargetsHook,
     recordTrajectoryAction,
+    runAfterPieceMoveHooks,
 } from "./ruleHooks.js";
 import { world } from "./world.js";
 
 export const CRACK_ID = "crack";
-export const VOID_ENTRANCE_DURATION_ROUNDS = 10; // 5 回合 = 10 轮（半回合）
+export const VOID_ENTRANCE_DURATION_ROUNDS = 10; // 5 回合 = 10 轮
 
 export interface VoidEntranceData {
     id: string;
@@ -368,6 +369,8 @@ export function executeVoidSwap(a: Piece, b: Piece): boolean {
     const posB = new Position(b.position.x, b.position.y, true);
     a.position = posB;
     b.position = posA;
+    runAfterPieceMoveHooks(a, posA, true);
+    runAfterPieceMoveHooks(b, posB, true);
     removeCrack(a);
     applyCrack(b, inheritedLevel);
     a.draw();

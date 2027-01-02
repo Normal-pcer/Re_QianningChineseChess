@@ -1809,7 +1809,8 @@ html.ui-refined .card-showcase::before {
     background: radial-gradient(circle at 50% 45%, rgba(252, 246, 236, 0.86), rgba(232, 217, 192, 0.94));
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary),
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) {
     border: 1px solid rgba(150, 108, 54, 0.6);
     border-radius: 16px;
     background:
@@ -1822,30 +1823,36 @@ html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legend
         inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-title {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-title,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .action-card-title {
     color: #3a2716;
     font-family: var(--font-display);
     letter-spacing: 0.08em;
     text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-description {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-description,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .action-card-description {
     color: #5a4632;
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-story {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .action-card-story,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .action-card-story {
     border-top-color: rgba(90, 62, 30, 0.26);
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-text {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-text,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .card-story-text {
     color: #6e5639;
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-text.is-placeholder {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-text.is-placeholder,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .card-story-text.is-placeholder {
     color: #8a7458;
 }
 
-html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-veil {
+html.ui-refined .card-showcase .action-card-frame.card-showcase-card:not(.legendary) .card-story-veil,
+html.ui-refined .reconstruct-choices .action-card-frame.card-showcase-card:not(.legendary) .card-story-veil {
     color: #b0462f;
 }
 
@@ -1882,62 +1889,19 @@ html.ui-refined .reconstruct-prompt {
     text-shadow: 0 2px 12px rgba(255, 250, 238, 0.9);
 }
 
-html.ui-refined .reconstruct-product-card:not(.legendary) {
-    border: 1px solid rgba(150, 108, 54, 0.6);
-    border-radius: 10px;
-    background:
-        radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.55), transparent 55%),
-        linear-gradient(165deg, #fbf1dc 0%, #efd7ab 55%, #ddb97f 100%);
-    color: #35261a;
-    box-shadow: 0 10px 24px rgba(100, 70, 38, 0.3);
-}
-
-/* 重构三选一的卡面尺寸与手牌一致，标题同样单行不换行 */
-html.ui-refined .reconstruct-product-card {
-    box-sizing: border-box;
-    width: 9vh;
-    height: 12.8vh;
-    margin: 0;
-    padding: 0.75vh 0.5vh 0.55vh;
-    border-radius: 10px;
-    overflow: hidden;
-}
-
-html.ui-refined .reconstruct-product-card .action-card-title {
-    box-sizing: border-box;
-    width: calc(100% + 1vh);
-    margin: 0 -0.5vh;
-}
-
-html.ui-refined .reconstruct-product-card:not(.legendary) .action-card-title {
-    color: #3a2716;
-    font-family: var(--font-display);
-    font-size: 1.58vh;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: 0.01em;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
-html.ui-refined .reconstruct-product-card:not(.legendary) .action-card-description {
-    margin-top: 0.3vh;
-    color: #6a5438;
-    font-size: 0.95vh;
-    line-height: 1.38;
-    overflow: hidden;
-}
-
-html.ui-refined .reconstruct-product-card:not(.legendary):hover {
+/* 重构四选一直接沿用悬浮大卡的皮相与尺寸，这里只补悬停与选中反馈 */
+html.ui-refined .reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card.reconstruct-product-card:hover {
     box-shadow:
-        0 16px 32px rgba(100, 70, 38, 0.38),
-        0 0 0 1px rgba(160, 116, 52, 0.55);
+        0 26px 52px rgba(92, 64, 32, 0.4),
+        0 0 0 1px rgba(160, 116, 52, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
-html.ui-refined .reconstruct-product-card.is-chosen {
+html.ui-refined .reconstruct-overlay .reconstruct-choices .action-card-frame.card-showcase-card.reconstruct-product-card.is-chosen {
     border-color: var(--gold-bright);
     box-shadow:
-        0 0 20px rgba(206, 152, 72, 0.6),
-        0 16px 32px rgba(100, 70, 38, 0.34);
+        0 0 24px rgba(206, 152, 72, 0.65),
+        0 26px 52px rgba(92, 64, 32, 0.36);
 }
 
 /* ==========================================================================
@@ -1966,4 +1930,62 @@ html.ui-refined .rule-floating-notice.fate-theme {
 html.ui-refined .highlight-position {
     background: radial-gradient(circle, rgba(255, 196, 96, 0.95), rgba(236, 150, 50, 0.32) 60%, transparent 72%);
     box-shadow: 0 0 10px rgba(220, 150, 55, 0.7);
+}
+
+/* ================= 背景音乐：左下角音量滑杆（新版界面） ================= */
+
+html.ui-refined #bgm-control {
+    left: 1vw;
+    bottom: 1.6vh;
+    gap: 0.5vh;
+    padding: 0.5vh 0.9vh 0.5vh 0.45vh;
+    border: 1px solid rgba(150, 108, 54, 0.42);
+    border-radius: 10px;
+    background: rgba(255, 251, 243, 0.95);
+    color: #744f1f;
+    font-family: var(--font-ui);
+    font-size: 1.2vh;
+    letter-spacing: 0.04em;
+    box-shadow:
+        0 6px 14px rgba(100, 72, 38, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* 对局页：落在教程入口上方、回合进度条上方的留白里 */
+html.ui-refined #bgm-control.bgm-with-panel {
+    left: calc(1vw + 14px);
+    bottom: calc(9.5vh + 46px);
+}
+
+html.ui-refined #bgm-toggle {
+    width: 2.6vh;
+    height: 2.6vh;
+}
+
+html.ui-refined #bgm-toggle svg {
+    width: 1.55vh;
+    height: 1.55vh;
+}
+
+html.ui-refined #bgm-toggle:hover {
+    background: rgba(176, 125, 56, 0.14);
+}
+
+html.ui-refined #bgm-toggle:focus-visible {
+    outline-color: var(--gold);
+}
+
+html.ui-refined #bgm-control.is-muted #bgm-toggle {
+    color: #a08a6a;
+}
+
+html.ui-refined #bgm-volume {
+    width: 100px;
+    height: 1.5vh;
+    accent-color: #b07d38;
+}
+
+html.ui-refined #bgm-volume-label {
+    color: var(--muted);
+    font-size: 1.05vh;
 }

@@ -2,15 +2,16 @@
  * 「重构」功能自测（不依赖浏览器）。
  *
  * 覆盖：
- *   1. 卡池不重复抽取：3 张卡 id 互不相同且都来自常规权重 > 0 卡池（不含权重 0 传说卡）
+ *   1. 候选抽取：4 张卡 id 互不相同、效果族互不相同，均来自常规权重 > 0 卡池（不含权重 0 传说卡），
+ *      且不含与牺牲卡完全相同或同效果族的卡
  *   2. 入口与动画前提示：选中手牌两次进入悬浮大卡，下方出现「点击此处重构」，CSS 带背景渐变黑与文字慢闪
  *   3. 牺牲与不退卡：点击「点击此处重构」后静默退出选目标（不触发 oncancel 返还），手牌保持已扣除状态
- *   4. 演出与三卡浮现：粒子画布绘制、大卡逐渐消散、粒子按左/中/右三团分布，随后浮现 3 张常态卡
- *      （`.action-card-frame`，无 `card-showcase-card` 放大类），提示为「选择「重构」的产物。」
+ *   4. 演出与四卡浮现：粒子画布绘制、大卡逐渐消散、粒子按 2×2 四团分布，随后在 2×2 网格浮现 4 张
+ *      「大卡」样式卡牌（`.action-card-frame.card-showcase-card`，含标题/完整描述/故事），提示为「选择「重构」的产物。」
  *   5. 不可取消：点击遮罩背景/空白处、右键 contextmenu 均不能取消；交互锁持续持有，棋盘与手牌不可操作；
  *      选择前回合号不变，选中一张后才结束本回合（round +1 且只推进一次）并把手牌补齐
  *   6. 满手牌（6 张）边界：先牺牲变 5 张，选完回到 6 张
- *   7. 低性能模式降级：立即出现三张常态卡、不创建粒子画布，选择后正常推进回合
+ *   7. 低性能模式降级：立即出现四张大卡、不创建粒子画布，选择后正常推进回合
  *   8. 世界整体还原清理：重构中触发 world restore 回调会清理遮罩并释放交互锁，不误发牌/不推进回合
  *   9. 轨迹记录：选择产物时写入 `{ kind: "reconstruct", sacrificedCardId, chosenCardId }`
  */
@@ -297,24 +298,65 @@ function styleTextOfId() {
     return fs.readFileSync(path.join(projectRoot, "style.css"), "utf8");
 }
 
-/* ============================== 1. 卡池不重复抽取 ============================== */
-out("=== 1. 卡池不重复抽取三种不同卡 ===");
+/* ============================== 1. 候选抽取规则 ============================== */
+out("=== 1. 候选抽取：四张不同卡 · 效果族不重复 · 不含与牺牲卡相同的卡 ===");
 {
-    let allDistinct = true;
+    const OPTION_COUNT = 4;
+    check(reconstruct.RECONSTRUCT_OPTION_COUNT === OPTION_COUNT, "重构产物数量常量为 4");
+    let allDistinctIds = true;
+    let allDistinctEffects = true;
     let noSpecial = true;
-    for (let r = 0; r < 25; r++) {
+    for (let r = 0; r < 40; r++) {
         roundModule.setRound(r * 2);
-        const ids = cardLooting.rollDistinctCardIds(3, `test-${r}`);
-        if (ids.length !== 3 || new Set(ids).size !== 3) allDistinct = false;
+        const ids = cardLooting.rollDistinctCardIds(OPTION_COUNT, `test-${r}`);
+        if (ids.length !== OPTION_COUNT || new Set(ids).size !== OPTION_COUNT) allDistinctIds = false;
+        const effects = ids.map((id) => cardLooting.effectKeyOfCard(id));
+        if (new Set(effects).size !== OPTION_COUNT) allDistinctEffects = false;
         if (ids.some((id) => SPECIAL_CARD_IDS.includes(id))) noSpecial = false;
     }
-    check(allDistinct, "连续 25 次抽取均得到 3 张互不相同的卡牌");
+    check(allDistinctIds, "连续 40 次抽取均得到 4 张 id 互不相同的卡牌");
+    check(allDistinctEffects, "连续 40 次抽取均得到 4 张效果族互不相同的卡牌（同族变体不会同时出现）");
     check(noSpecial, "重构候选只来自权重 > 0 的常规卡池，不包含四张权重 0 传说卡");
+
+    // 对卡池里每一张常规卡都验证：以它为牺牲卡时，候选既不包含它本身，也不包含同效果族的其它变体
+    const regularIds = cardLooting
+        .listCardPoolIds()
+        .filter((id) => !SPECIAL_CARD_IDS.includes(id));
+    let excludesSelf = true;
+    let excludesSameEffect = true;
+    let lengthAlwaysFour = true;
+    for (const id of regularIds) {
+        const effect = cardLooting.effectKeyOfCard(id);
+        for (let r = 0; r < 15; r++) {
+            roundModule.setRound(r * 2);
+            const ids = cardLooting.rollDistinctCardIds(OPTION_COUNT, `excl-${id}-${r}`, effect);
+            if (!Array.isArray(ids) || ids.length !== OPTION_COUNT) lengthAlwaysFour = false;
+            if (ids.includes(id)) excludesSelf = false;
+            if (ids.some((option) => cardLooting.effectKeyOfCard(option) === effect)) excludesSameEffect = false;
+        }
+    }
+    check(lengthAlwaysFour, "排除牺牲卡效果族后仍能稳定抽出 4 张候选");
+    check(excludesSelf, "候选永远不包含与牺牲卡完全相同的卡");
+    check(excludesSameEffect, "候选永远不包含与牺牲卡同效果族的卡（力量/剧毒药水及其变体）");
+
+    // 明确验证药水变体族：牺牲普通力量药水，加强/延长版也不会出现在候选里
+    const strengthFamily = ["streangthPotion", "strengthPotionEnhanced", "strengthPotionExtended"];
+    let strengthBattleOk = true;
+    for (let r = 0; r < 20; r++) {
+        roundModule.setRound(40 + r * 2);
+        const ids = cardLooting.rollDistinctCardIds(
+            OPTION_COUNT,
+            `strength-${r}`,
+            cardLooting.effectKeyOfCard("streangthPotion")
+        );
+        if (ids.some((id) => strengthFamily.includes(id))) strengthBattleOk = false;
+    }
+    check(strengthBattleOk, "牺牲力量药水时，力量药水及其加强/延长版都不会出现在候选中");
     roundModule.setRound(10);
 }
 
 /* ============================== 2 & 3 & 4 & 5. 手动完整流程 ============================== */
-out("=== 2~5. 悬浮大卡入口、牺牲不退卡、粒子三团、三选一不可取消 ===");
+out("=== 2~5. 悬浮大卡入口、牺牲不退卡、粒子四团、2×2 大卡四选一不可取消 ===");
 resetWorld();
 {
     const red = getPlayerFromTeam(Team.Red);
@@ -372,46 +414,94 @@ resetWorld();
     const sourceClone = findByClass(document.body, "reconstruct-source-card")[0];
     check(sourceClone !== undefined && Number(sourceClone.style.opacity) < 1, "t=540ms 时源卡牌正在逐渐消散（透明度 < 1）");
 
-    // 推进到接近聚拢完成（t=1050ms）检查三团分布
+    // 推进到接近聚拢完成（t=1050ms）检查 2×2 四团分布
     advance(510); // fakeNow = 1050
     const canvas = overlay.querySelector(".reconstruct-particles-canvas");
     advance(20); // 确保一帧绘制
     const arcs = canvas.arcs || [];
     check(arcs.length >= 80, `粒子画布正在大量绘制粒子（当前活跃粒子 ${arcs.length} 个）`);
 
-    // 理论团中心（W=1440, H=900 -> cardWidth=81, spacing=153.9, cy=486）
-    const spacing = Math.max(81 + 12, Math.min(1440 * 0.27, 81 * 1.9));
-    const centersX = [720 - spacing, 720, 720 + spacing];
+    // 理论团中心（W=1440, H=900 -> 卡宽 225、卡高 315、列距 21.6、行距 18、cy=480.6）
+    const h = 900;
+    const cardW = h * 0.25;
+    const cardH = h * 0.35;
+    const dx = (cardW + h * 0.024) / 2;
+    const dy = (cardH + h * 0.02) / 2;
+    const centers = [
+        { x: 720 - dx, y: h * 0.534 - dy }, // 左上
+        { x: 720 + dx, y: h * 0.534 - dy }, // 右上
+        { x: 720 - dx, y: h * 0.534 + dy }, // 左下
+        { x: 720 + dx, y: h * 0.534 + dy }, // 右下
+    ];
     let groupsOk = true;
-    const counts = [0, 0, 0];
+    const counts = [0, 0, 0, 0];
     for (const a of arcs) {
         let best = 0;
         let bestDist = Infinity;
-        centersX.forEach((cx, idx) => {
-            const d = Math.abs(a.x - cx);
+        centers.forEach((center, idx) => {
+            const d = Math.hypot(a.x - center.x, a.y - center.y);
             if (d < bestDist) { bestDist = d; best = idx; }
         });
         counts[best]++;
-        if (bestDist > 60) groupsOk = false;
+        if (bestDist > 64) groupsOk = false;
     }
-    check(groupsOk && counts.every((c) => c >= 30), `粒子分成左/中/右三团聚拢（各团粒子数 ${counts.join("/")}）`);
+    check(groupsOk && counts.every((c) => c >= 30), `粒子分成左上/右上/左下/右下四团聚拢（各团粒子数 ${counts.join("/")}）`);
 
-    // 到达 REVEAL_MS（1080ms）后浮现三张常态尺寸卡
+    // 到达 REVEAL_MS（1080ms）后浮现 2×2 四张大卡
     advance(80);
-    check(!reconstruct.isReconstructActive() === false, "仍在重构中等待三选一");
+    check(!reconstruct.isReconstructActive() === false, "仍在重构中等待四选一");
     const prompt = findByClass(overlay, "reconstruct-prompt")[0];
     check(prompt !== undefined && prompt.textContent === "选择「重构」的产物。" && prompt.style.display === "block", "提示文字为「选择「重构」的产物。」且已显示");
 
+    const choicesEl = findByClass(overlay, "reconstruct-choices")[0];
+    check(choicesEl !== undefined && choicesEl.style.display === "grid", "候选容器以 grid 布局显示（2×2 网格）");
+    check(
+        css.includes("grid-template-columns: repeat(2, 25vh)") &&
+            css.includes("grid-template-rows: repeat(2, 35vh)") &&
+            css.includes("column-gap: 2.4vh") &&
+            css.includes("row-gap: 2vh"),
+        "CSS 将 .reconstruct-choices 定义为 2×2 网格（两列 25vh、两行 35vh、列距 2.4vh、行距 2vh）"
+    );
+    check(
+        css.includes(".reconstruct-choices .action-card-frame.card-showcase-card") &&
+            css.includes("reconstruct-card-emerge") &&
+            css.includes("nth-child(4)"),
+        "CSS 为大卡类名提供 2×2 产物样式与四张卡的依次浮现动画"
+    );
+
     const productCards = findByClass(overlay, "reconstruct-product-card");
-    check(productCards.length === 3 && productCards.every((c) => String(c.className).split(/\s+/).includes("action-card-frame") && !String(c.className).split(/\s+/).includes("card-showcase-card")), "浮现 3 张卡牌，尺寸类为常态 .action-card-frame（非放大悬浮卡类）");
+    const hasClasses = (el, names) => {
+        const cls = String(el.className).split(/\s+/);
+        return names.every((name) => cls.includes(name));
+    };
+    check(
+        productCards.length === 4 && productCards.every((c) => hasClasses(c, ["action-card-frame", "card-showcase-card"])),
+        "浮现 4 张卡牌，均使用与悬浮大卡相同的 .card-showcase-card「大卡」样式"
+    );
+    check(
+        productCards.every(
+            (c) =>
+                c.querySelector(".action-card-title") !== null &&
+                c.querySelector(".action-card-description") !== null &&
+                c.querySelector(".action-card-story") !== null
+        ),
+        "四张大卡均包含标题、完整效果描述与卡牌故事"
+    );
     const optionIds = productCards.map((c) => c.getAttribute("data-card-id"));
-    check(new Set(optionIds).size === 3, "三张产物卡 id 各不相同");
+    check(new Set(optionIds).size === 4, "四张产物卡 id 各不相同");
+    const optionEffects = optionIds.map((id) => cardLooting.effectKeyOfCard(id));
+    check(new Set(optionEffects).size === 4, "四张产物卡效果族互不相同");
+    check(
+        !optionIds.includes("rampage") &&
+            !optionIds.some((id) => cardLooting.effectKeyOfCard(id) === cardLooting.effectKeyOfCard("rampage")),
+        "牺牲「横冲直撞」后，候选不包含与牺牲卡完全相同的卡"
+    );
 
     // 不可取消验证：点背景、点提示文字、右键均不取消
     overlay.dispatch("click", { target: overlay });
     prompt.dispatch("click");
     overlay.dispatch("contextmenu");
-    check(reconstruct.isReconstructActive() && findByClass(overlay, "reconstruct-product-card").length === 3, "点击背景/文字/右键均不能取消重构三选一");
+    check(reconstruct.isReconstructActive() && findByClass(overlay, "reconstruct-product-card").length === 4, "点击背景/文字/右键均不能取消重构四选一");
     check(roundModule.round === 10, "未选产物前回合仍未推进");
 
     // 交互锁拦截棋盘点击
@@ -450,7 +540,7 @@ resetWorld();
     const sacrificed = red.actionCards[2]; // 仍在手牌中直接发起，测试兜底 splice 分支
     const ok = reconstruct.startReconstruct(sacrificed, { left: 500, top: 200, width: 200, height: 260 });
     check(ok && red.actionCards.length === 5 && !red.actionCards.includes(sacrificed), "手牌满 6 张时牺牲 1 张后变 5 张（未重复扣除）");
-    advance(1150); // 先等到三卡浮现进入 choosing 阶段
+    advance(1150); // 先等到四张大卡浮现进入 choosing 阶段
     silence();
     reconstruct.chooseReconstructProduct(0);
     restoreLog();
@@ -471,9 +561,15 @@ resetWorld();
     const ok = reconstruct.startReconstruct(target, null);
     const overlay = findByClass(document.body, "reconstruct-overlay")[0];
     check(ok && overlay !== undefined && overlay.querySelector(".reconstruct-particles-canvas") === null, "低性能模式不创建粒子画布");
-    check(findByClass(overlay, "reconstruct-prompt")[0]?.textContent === "选择「重构」的产物。" && findByClass(overlay, "reconstruct-product-card").length === 3, "低性能模式下立即显示提示与三张常态卡");
-    const chosenId = findByClass(overlay, "reconstruct-product-card")[2].getAttribute("data-card-id");
-    findByClass(overlay, "reconstruct-product-card")[2].click();
+    const lowPerfCards = findByClass(overlay, "reconstruct-product-card");
+    check(
+        findByClass(overlay, "reconstruct-prompt")[0]?.textContent === "选择「重构」的产物。" &&
+            lowPerfCards.length === 4 &&
+            lowPerfCards.every((c) => String(c.className).split(/\s+/).includes("card-showcase-card")),
+        "低性能模式下立即显示提示与 2×2 四张大卡"
+    );
+    const chosenId = lowPerfCards[2].getAttribute("data-card-id");
+    lowPerfCards[2].click();
     advance(20);
     check(getPlayerFromTeam(Team.Red).actionCards.some((c) => c.id === chosenId) && roundModule.round === 11, "低性能模式下选择产物正常入手牌并结束回合");
     lowPerf.setLowPerformanceMode(false, false);

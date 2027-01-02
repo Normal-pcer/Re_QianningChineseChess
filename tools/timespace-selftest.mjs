@@ -520,7 +520,7 @@ function setupRetroTimeline() {
     for (let i = 0; i < 12; i++) {
         const r = roundModule.round;
         if (r % 2 === 1) {
-            // 黑车每手沿 x 方向移动 1 格：0->1->2->...->6（y=8 避开其他棋子）
+            // 黑车每轮沿 x 方向移动 1 格：0->1->2->...->6（y=8 避开其他棋子）
             const toX = Math.min(7, blackC.position.x + 1);
             ruleHooks.recordTrajectoryAction({ kind: "move", pieceId: blackC.id, x: toX, y: 8 });
             blackC.move(new Position(toX, 8, true));
@@ -596,7 +596,7 @@ out("=== 6a. 回溯落点、逆时赋予、脚本方按轨迹重演与追忆独�
     // 把黑车在 round 11 的最终位置记下来（脚本轨迹 slot 6..11 对应原 round 6..11）
     // 原轨迹中黑车在各奇数轮的位置：round 11 时我们设的是 targetX = 1 + 5 = 6 -> 原位置是 5->6
     // 回溯到 T=6（黑方回合！因为 12-6=6 为偶数 -> 等等 round 6 是红方？奇偶以 round%2 为准）
-    // round 6 是偶数 = 红方回合（自由方！），因此第 1 手就是红方自由回合。
+    // round 6 是偶数 = 红方回合（自由方！），因此第 1 轮就是红方自由回合。
     const ok = retro.castRetrograde(Team.Red);
     check(ok && roundModule.round === 6, `逆时立即回溯 6 轮（12 → ${roundModule.round}）`);
     check(retro.isRetrogradeActive() && world.retrograde.expireRound === 11, "全局「追忆」开启且独立计时持续 6 轮（expireRound=11）");
@@ -648,7 +648,7 @@ out("=== 6c. 卡牌忽略留手牌继续执行后续移动、目标已死不施�
             player.actionCards.push(card);
             card.apply();
             selection.onPieceClick(targetP); // 触发 SelectorActionCard 的 .final -> 录制 + castCardToTarget（假 DOM 同步施放）
-            // 再记录一手移动（挪回原位附近保持可复现）
+            // 再记录一轮移动（挪回原位附近保持可复现）
             const fromX = blackR.position.x;
             ruleHooks.recordTrajectoryAction({ kind: "move", pieceId: blackR.id, x: fromX + 1, y: 6 });
         }

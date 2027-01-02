@@ -76,7 +76,7 @@ export const GUIDED_NODES = [
         kind: "autoBlack",
         stage: "pretend",
         title: "对手示范 · 马走日",
-        text: "黑方应了一手跳马：马走「日」字，先直一格再斜一格。黑方这一手只是在照规矩办事。",
+        text: "黑方应了一步跳马：马走「日」字，先直一格再斜一格。黑方这一步只是在照规矩办事。",
         pieceId: "black-horse2",
         to: [6, 7],
     },
@@ -607,7 +607,7 @@ function actionLabel(node, currentPhase) {
         case "seizeMarks":
             return currentPhase === "select" ? "① 点击光圈标出的己方棋子" : "② 点击标记了攻击的敌方棋子";
         case "draw":
-            return "点击右侧「抽卡」按钮（会消耗这一手）";
+            return "点击右侧「抽卡」按钮（会消耗本轮）";
         case "useCard":
             return currentPhase === "card"
                 ? `① 连点两次手牌「${node.cardName ?? "技能卡"}」`
@@ -1074,7 +1074,7 @@ async function runAutoBlackMove(node, token) {
     const isUsable = (pos) => piece !== null && !piece.dead && piece.destinations.some((d) => d.equals(pos));
     let dest = node.to ? gridPos(node.to) : null;
     if (!piece || piece.dead) {
-        console.warn("新手教程：黑方预设棋子不可用，跳过该手", node);
+        console.warn("新手教程：黑方预设棋子不可用，跳过该轮", node);
         nextRound();
         await waitUntilInteractable();
         if (token !== runToken || finished)

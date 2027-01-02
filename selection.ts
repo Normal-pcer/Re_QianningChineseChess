@@ -9,6 +9,8 @@ import { isInteractionLocked } from "./interactionLock.js";
 import { isScriptedInputBlocked, recordTrajectoryAction, runSwapExecute, runSwapTargets } from "./ruleHooks.js";
 import { isGameOver } from "./turnEvents.js";
 import { onWorldRestored } from "./world.js";
+import { predictAttackRepelPosition } from "./repelPreview.js";
+import type { Damage } from "./damage.js";
 
 /**
  * 返回一个对象本身。
@@ -469,6 +471,38 @@ const cleanMainSelection = () => {
 }
 
 /**
+ * 为一次可预期的非零击退渲染箭头：从目标原位置指向击退落点，与可攻击高亮点一样闪烁。
+ * 容器为 `#highlight-positions`，由 cleanMainSelection 统一清空。
+ */
+export function renderRepelArrow(attacker: Piece, target: Piece, damage?: Damage): HTMLElement | null {
+    const destination = predictAttackRepelPosition(attacker, target, damage);
+    if (destination === null) return null;
+
+    const fromX = target.position.screenX;
+    const fromY = target.position.screenY;
+    const toX = destination.screenX;
+    const toY = destination.screenY;
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const length = Math.hypot(dx, dy);
+    if (length <= 0) return null;
+
+    const element = document.createElement("div");
+    element.classList.add("repel-arrow", "blink");
+    element.style.left = `${fromX}px`;
+    element.style.top = `${fromY}px`;
+    element.style.width = `${length}px`;
+    element.style.transform = `translateY(-50%) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
+    element.style.transformOrigin = "0 50%";
+    element.dataset.fromGridX = String(target.position.x);
+    element.dataset.fromGridY = String(target.position.y);
+    element.dataset.toGridX = String(destination.x);
+    element.dataset.toGridY = String(destination.y);
+    document.getElementById("highlight-positions")?.appendChild(element);
+    return element;
+}
+
+/**
  * @description 主要选择器，在几乎整个游戏周期内使用，用于移动棋子和控制攻击
  */
 export const mainSelection = new SelectionManager(
@@ -511,6 +545,7 @@ export const mainSelection = new SelectionManager(
             if (piece === null) continue;
             const damage = selectedPiece.SimulateAttack(piece);
             piece.damageFrame(damage);
+            renderRepelArrow(selectedPiece, piece, damage);
         }
 
         const highlightPosition = (pos: Position) => {

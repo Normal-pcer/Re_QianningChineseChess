@@ -2,7 +2,7 @@
  * 印记系统（生之印 / 死之印 / 时之印 / 空之印）。
  *
  * 规则（新常规模式与四印记实验模式共用骨架）：
- * 1. 第 10 回合（round 20）首次触发，之后每 7 回合（14 轮 / 手）触发一次。
+ * 1. 第 10 回合（round 20）首次触发，之后每 7 回合（14 轮）触发一次。
  * 2. 每次触发先结算场上积累的印记，再赋予下一种印记：
  *    - 常规模式（非实验）：生之印 ↔ 死之印交替；结算发放「渎死之人」/「噬生之人」。
  *    - 实验模式：生 → 死 → 时 → 空 → 生 循环；时之印发「逆时之人」，空之印发「裂空之人」。
@@ -129,7 +129,7 @@ export function kindOfMarkId(id: string): MarkKind | null {
 const DEFENSE_PER_MARK = 200;
 /** 每次赋予的枚数（均摊给至多 3 个不同棋子）。 */
 const MARKS_PER_GRANT = 3;
-/** 第 10 回合（round 20）首次赋予，每 7 回合（14 手 / 轮）触发一次。 */
+/** 第 10 回合（round 20）首次赋予，每 7 回合（14 轮）触发一次。 */
 export const EXPERIMENT_FIRST_TRIGGER_ROUND = 20;
 export const EXPERIMENT_TRIGGER_INTERVAL = 14;
 
