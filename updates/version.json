@@ -1,10 +1,18 @@
 {
   "schema": 1,
   "channel": "stable",
-  "generatedAt": "2027-01-01T14:34:17Z",
+  "generatedAt": "2027-01-02T15:31:20Z",
   "base": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/",
-  "latest": "v2027.01.01.2234",
+  "latest": "v2027.01.02.2330",
   "payloads": [
+    {
+      "version": "v2027.01.02.2330",
+      "file": "payload-v2027.01.02.2330.zip",
+      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2027.01.02.2330.zip",
+      "bytes": 2542205,
+      "sha256": "68e45503e3c4b758796577ea5eab7201dda482a5869fdc4eee4b726db0c38b99",
+      "unpackTo": "payload/"
+    },
     {
       "version": "v2027.01.01.2234",
       "file": "payload-v2027.01.01.2234.zip",
@@ -20,16 +28,8 @@
       "bytes": 298372,
       "sha256": "06922baa30ede99d77e6f6c3dbca5706460f8660f0a6e2b42062d98a9fddaaef",
       "unpackTo": "payload/"
-    },
-    {
-      "version": "v2026.12.27.2246",
-      "file": "payload-v2026.12.27.2246.zip",
-      "url": "https://normal-pcer.github.io/Re_QianningChineseChess/updates/payload-v2026.12.27.2246.zip",
-      "bytes": 248294,
-      "sha256": "acf362bbffaa34e3c6443a751a2574d90015d326f22fb86cd644d7e4f3b99966",
-      "unpackTo": "payload/"
     }
   ],
-  "notes": "重写新手教程为三幕反转剧本：先伪装成纯传统象棋入门（左栏仅显示位置、隐藏血环与抽卡），四步走完后突然黑屏逐字播放「悖理之人」官方原文，生死时空四印从句边浮现、围成圆环并天降敌子；随后将帅从 1 点血每 0.8 秒跳加至 7500、全棋血环同时亮起，依次教学生命值、抽卡与技能卡、追思之印抢夺及四系结算发奖，全部文案严格按剧本原文呈现。",
+  "notes": "新增移花接木、马踏连营、一飞冲天、幻影与士斜向击退预测箭头；重构 2x2 大卡四选一；调整治疗、再生、虚弱药水与戴钟之鼎数值；统一轮/回合时间单位文案",
   "minShell": "0.1.0"
 }
